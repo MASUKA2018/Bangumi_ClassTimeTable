@@ -35,6 +35,9 @@ jobs:
       - run: npm run build
       - name: Build isolated Android QA APK
         run: npx tauri android build --apk --target aarch64 --debug
+      - name: Test Android update selection and APK reuse
+        working-directory: src-tauri/gen/android
+        run: ./gradlew :app:testUniversalDebugUnitTest -x :app:rustBuildArm64Debug --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: bangumi-android-arm64-qa

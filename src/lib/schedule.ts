@@ -106,22 +106,35 @@ export function airedCount(s: Show, now: number): number | undefined {
   // 开播 400 天以上且不知总集数的长篇,周数折算不可靠(除非有校正兜底)
   if (s.begin && !total && now - s.begin > 400 * DAY_MS && !f) return undefined
 
-  // 扫描上限:总集数,否则取线性推导与各校正键的最大值加余量
-  let cap = total ?? 0
-  if (!cap) {
-    const pm = periodMs(s)
-    const linear = s.begin && now >= s.begin && pm > 0 && Number.isFinite(pm)
-      ? Math.floor((now - s.begin) / pm) + 1 : 1
-    cap = Math.max(linear, episodeNumber(f?.advanceEps) ? f.advanceEps : 0,
-      episodeNumber(f?.anchorEp) ? f.anchorEp : 0, keys.reduce((a, b) => Math.max(a, b), 0)) + 2
-  }
-  cap = Math.min(Math.max(cap, 1), 500)
-
+  if (!Number.isFinite(now)) return undefined
+  const covered = new Set(keys)
   let aired = 0
-  for (let ep = 1; ep <= cap; ep++) {
-    const t = epTime(s, ep)
-    if (t !== null && t <= now) aired = ep
+  // Each inferred segment is monotone. Compute its last aired episode directly;
+  // only walk backwards over explicit exceptions, never over the whole series.
+  const range = (first: number, last: number, at: number | null, pm: number) => {
+    last = Math.min(last, total ?? Number.MAX_SAFE_INTEGER)
+    if (!episodeNumber(first) || !episodeNumber(last) || last < first || at === null || !Number.isFinite(at) || now < at) return
+    let candidate = pm === 0 ? last : pm > 0 && Number.isFinite(pm)
+      ? Math.min(last, first + Math.floor((now - at) / pm)) : first
+    if (!Number.isSafeInteger(candidate)) return
+    while (candidate >= first && covered.has(candidate)) candidate--
+    if (candidate >= first) aired = Math.max(aired, candidate)
   }
+  const pm = periodMs(s)
+  const advance = episodeNumber(f?.advanceEps) ? f.advanceEps : 0
+  const anchor = episodeNumber(f?.anchorEp) && parseAt(f.anchorAt) !== null ? f.anchorEp : undefined
+  if (advance) range(1, advance, advanceAt(s), 0)
+  if (s.begin && !s.timePending && Number.isFinite(pm) && pm >= 0) {
+    const last = Math.min(anchor ? anchor - 1 : Number.MAX_SAFE_INTEGER, pm === 0 ? total ?? 1 : Number.MAX_SAFE_INTEGER)
+    const first = advance + 1
+    range(first, last, finiteTime(alignPhase(s.begin + (first - 1) * pm, s)), pm)
+  }
+  if (anchor) range(anchor, pm === 0 ? total ?? anchor : Number.MAX_SAFE_INTEGER, parseAt(f?.anchorAt), pm)
+  for (const ep of keys) {
+    const at = epDateOf(s, ep)
+    if ((!total || ep <= total) && at !== null && at <= now) aired = Math.max(aired, ep)
+  }
+
   return total ? Math.min(aired, total) : aired
 }
 

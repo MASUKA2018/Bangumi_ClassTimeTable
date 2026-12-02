@@ -208,7 +208,9 @@ pub fn run() {
             mobile::android_reminder_settings,
             mobile::android_launch_subject,
             mobile::android_check_update,
-            mobile::android_install_update
+            mobile::android_install_update,
+            mobile::android_update_status,
+            mobile::android_cancel_update
         ]);
     }
     #[cfg(all(mobile, not(target_os = "android")))]

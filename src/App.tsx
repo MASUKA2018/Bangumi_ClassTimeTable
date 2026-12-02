@@ -1,6 +1,8 @@
+import { useClockTask, installDisplayClock } from './lib/displayClock'
+import { useSubjectEnrichment, mergeSubjectMetadata } from './lib/subjectEnrichment'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AirFix, BgmAccount, CollectMemo, FriendsMap, Settings, Show, Tracking, WatchStatus } from './types'
-import { fetchCalendar, fetchSubject, fetchUserWatching, readCachedSubject, type SubjectInfo } from './lib/api'
+import { fetchCalendar, fetchSubject, fetchUserWatching, type SubjectInfo } from './lib/api'
 import {
   BgmAuthError,
   STATUS_TO_TYPE,
@@ -45,7 +47,7 @@ import PendingPanel from './components/PendingPanel'
 import DesktopFeatures from './components/DesktopFeatures'
 import NextFeatures from './components/NextFeatures'
 import QuarterReviewPanel from './components/QuarterReviewPanel'
-import { cachedData, cacheData, cachedShows } from './lib/dataCache'
+import { cachedData, cachedShows, useBufferedDataCache } from './lib/dataCache'
 import { recordReminder } from './lib/reminderHistory'
 import { isAndroidApp, planAndroidReminders, scheduleAndroidReminders } from './lib/androidReminders'
 import {
@@ -467,10 +469,7 @@ export default function App() {
     if (oauthRef.current) beginOauthLogin(oauthRef.current)
   }, [])
 
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(id)
-  }, [])
+  useEffect(() => installDisplayClock(setNow), [])
 
   // ── 数据加载:calendar × bangumi-data × yuc 增强 ────────────────
   useEffect(() => {
@@ -502,7 +501,7 @@ export default function App() {
     try {
       const [cal, bd, enh, quarters] = await Promise.all([fetchCalendar(true), fetchBangumiData(true), fetchEnhance(true), fetchSeasonList(true)])
       if (quarters.length) setSeasonList(quarters)
-      setPacks({}); enriched.current.clear(); setCoverRevision(x=>x+1)
+      setPacks({}); setCoverRevision(x=>x+1)
       setScheduleDataAt(enh.syncedAt); setDataSource(enh.source === 'remote' ? '在线数据' : '安装包内置数据')
       setShows(buildShows(cal, bd, enh, Date.now())); setLoadError(null)
       setDataMessage(t('放送数据已更新。'))
@@ -529,61 +528,11 @@ export default function App() {
   }, [seasonSel, packs])
 
   // ── 背景补全:优先在追/想看,再补齐所有缺失封面(详情缓存 7 天) ──
-  const enriched = useRef(new Set<number>())
-  useEffect(() => {
-    if (!shows) return
-    const priority = (s: Show) => {
-      const status = tracking.status[s.id]
-      return status === 'watching' || status === 'wish' ? 2 : !s.fromCalendar ? 1 : 0
-    }
-    const targets = shows
-      .filter((s) => {
-        const tracked = tracking.status[s.id] === 'watching' || tracking.status[s.id] === 'wish'
-        return (!s.image || (tracked && !s.epsTotal)) && !enriched.current.has(s.id)
-      })
-      .sort((a, b) => priority(b) - priority(a))
-    if (targets.length === 0) return
-    let alive = true
-    ;(async () => {
-      for (const t of targets) {
-        enriched.current.add(t.id)
-        try {
-          const cached = coverRevision > 0 ? null : readCachedSubject(t.id)
-          const info = cached ?? (await fetchSubject(t.id, coverRevision > 0))
-          if (!alive) return
-          applySubjectInfo(info)
-          // 缓存命中不占用网络配额；真实请求限制在约每秒 3 次。
-          if (!cached) await new Promise((r) => setTimeout(r, 350))
-        } catch (error) {
-          enriched.current.delete(t.id)
-          console.warn(`补全番剧 ${t.id} 的封面失败`, error)
-        }
-      }
-    })()
-    return () => {
-      alive = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shows === null, tracking.status, coverRevision])
-
   const applySubjectInfo = useCallback((info: SubjectInfo) => {
-    setShows((prev) =>
-      prev
-        ? prev.map((s) =>
-            s.id === info.id
-              ? {
-                  ...s,
-                  epsTotal: s.epsTotal ?? info.eps,
-                  image: s.image ?? info.image,
-                  score: s.score ?? info.score,
-                  rank: s.rank ?? info.rank,
-                  ratingTotal: s.ratingTotal ?? info.ratingTotal,
-                }
-              : s,
-          )
-        : prev,
-    )
+    setShows(prev => mergeSubjectMetadata(prev, info))
   }, [])
+
+  useSubjectEnrichment(shows, tracking.status, coverRevision, applySubjectInfo)
 
   // ── 好友进度 ───────────────────────────────────────────────────
   useEffect(() => {
@@ -637,9 +586,9 @@ export default function App() {
     [shows, overrides],
   )
 
-  useEffect(() => { if (shows?.length) cacheData('live-shows', shows) }, [shows])
+  useBufferedDataCache('live-shows', shows?.length ? shows : null)
   useEffect(() => {
-    const reload = () => { enriched.current.clear(); setCoverRevision(x=>x+1) }
+    const reload = () => { setCoverRevision(x=>x+1) }
     const permission = () => setNotificationRevision(x=>x+1)
     const resume=()=>{if(isAndroidApp() && document.visibilityState==='visible')permission()}
     window.addEventListener('btt-reload-covers',reload); window.addEventListener('btt-notification-permission',permission);document.addEventListener('visibilitychange',resume)
@@ -893,7 +842,8 @@ export default function App() {
   }, [setWatched])
 
   const traySnapshot = useRef('')
-  useEffect(() => {
+  useClockTask(() => {
+    const now = Date.now()
     if (!isDesktopNativeApp() || !liveReminderShows) return
     const rows = trayWatchRows(liveReminderShows, tracking, settings, now)
     const labels = { today: t('今日待看（最多 10 部，已看／已播）'), show: t('显示主窗口'), quit: t('退出'), empty: t('今日暂无在看更新'), next: t('看完下一集'), detail: t('查看详情') }
@@ -1000,7 +950,8 @@ export default function App() {
     [liveReminderShows, settings, actualTheme, setReminderKindStatus, tracking],
   )
 
-  useEffect(() => {
+  useClockTask(() => {
+    const now = Date.now()
     if (!liveReminderShows || (isAndroidApp() && settings.androidBackgroundReminders && androidCount>0)) return
     const dueKinds = REMINDER_KINDS.filter(
       (kind) =>
@@ -1042,7 +993,8 @@ export default function App() {
 
   const relativeSending = useRef(false)
   const relativeRetryAt = useRef(0)
-  useEffect(() => {
+  useClockTask(() => {
+    const now = Date.now()
     if (!liveReminderShows || (isAndroidApp() && settings.androidBackgroundReminders && androidCount>0) || relativeSending.current || now < relativeRetryAt.current || isQuietTime(settings, now)) return
     const due = buildEpisodeReminders(liveReminderShows, tracking, { ...settings, theme: actualTheme }, now).filter(x => !episodeReminderSent(x.key))
     const snoozes = snoozedReminders().filter(x => x.due <= now)

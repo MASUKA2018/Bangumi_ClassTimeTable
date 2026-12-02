@@ -93,3 +93,36 @@ describe('Android update workflow', () => {
     expect(api.status).toBe('error'); expect(api.update).not.toBeNull()
   })
 })
+
+describe('update retry scheduling and Android download controls', () => {
+  it('persists a retry delay after failure and a daily delay after success, without blocking manual checks', async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('offline'))
+    const now=Date.now()
+    await act(async()=>{await api.check()})
+    expect(Number(localStorage.getItem('btt:update-next:v1'))).toBeGreaterThanOrEqual(now+3600000)
+    expect(Number(localStorage.getItem('btt:update-next:v1'))).toBeLessThan(now+3600000+5000)
+    await act(async()=>{await api.check()})
+    expect(Number(localStorage.getItem('btt:update-next:v1'))).toBeGreaterThanOrEqual(now+86400000)
+  })
+  it('shows native byte progress and returns to available after cancelling a download', async () => {
+    vi.useFakeTimers()
+    vi.mocked(nativePlatform).mockReturnValue('android')
+    let rejectInstall!:(err:Error)=>void
+    vi.mocked(invoke).mockImplementation(async command=>{
+      if(command==='android_install_update')return new Promise((_,reject)=>{rejectInstall=reject})
+      if(command==='android_update_status')return {stage:'downloading',downloaded:25,total:100}
+      if(command==='android_cancel_update'){rejectInstall(new Error('更新已取消'));return}
+    })
+    let installing!:Promise<void>
+    try {
+      await act(async()=>{installing=api.install();await vi.dynamicImportSettled()})
+      await act(async()=>{await vi.advanceTimersByTimeAsync(500)})
+      expect(api.progress).toBe(25);expect(api.stage).toBe('downloading')
+      await act(async()=>{await api.cancel();await installing})
+      expect(api.status).toBe('available');expect(api.stage).toBe('cancelled');expect(api.error).toBe('')
+      const calls=vi.mocked(invoke).mock.calls.filter(c=>c[0]==='android_update_status').length
+      await act(async()=>{await vi.advanceTimersByTimeAsync(3000)})
+      expect(vi.mocked(invoke).mock.calls.filter(c=>c[0]==='android_update_status')).toHaveLength(calls)
+    } finally { vi.useRealTimers() }
+  })
+})

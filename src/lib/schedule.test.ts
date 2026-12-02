@@ -80,3 +80,28 @@ describe('normal repeating broadcasts', () => {
     expect(airedCount(show, at)).toBe(3)
   })
 })
+
+describe('long series without linear scans', () => {
+  it('counts beyond 500 episodes and never points nextEpisode into the past', () => {
+    const show = { ...weekly, epsTotal: 1200 }
+    expect(airedCount(show, at + 600 * 7 * DAY_MS)).toBe(601)
+    expect(nextEpisode(show, at + 600 * 7 * DAY_MS)).toEqual({ep:602,epEnd:602,t:at + 601 * 7 * DAY_MS})
+  })
+  it('handles high-numbered anchors, batches and explicitly postponed trailing episodes', () => {
+    const show = { ...weekly, epsTotal:1200, airFix:{ advanceEps:600, anchorEp:601, anchorAt:new Date(at + 7*DAY_MS).toISOString(), epDates:{602:new Date(at + 100*DAY_MS).toISOString()} } }
+    expect(airedCount(show,at)).toBe(600)
+    expect(airedCount(show,at+14*DAY_MS)).toBe(601)
+    expect(airedCount(show,at+21*DAY_MS)).toBe(603)
+  })
+  it('agrees with actual per-episode dates across phase, batch, anchor and override combinations', () => {
+    for (const periodDays of [0,1,7]) for (const fix of [undefined,{ advanceEps:3 },{anchorEp:4,anchorAt:new Date(at+9*DAY_MS).toISOString()},{epDates:{2:new Date(at+33*DAY_MS).toISOString(),9:new Date(at-DAY_MS).toISOString()}}]) {
+      const show = {...weekly,periodDays,airFix:fix,broadcastAt:at+DAY_MS}
+      for (let day=-2;day<100;day+=3) {
+        const now=at+day*DAY_MS
+        let expected=0
+        for(let ep=1;ep<=12;ep++){const time=epTime(show,ep);if(time!==null && time<=now)expected=ep}
+        expect(airedCount(show,now)).toBe(expected)
+      }
+    }
+  })
+})

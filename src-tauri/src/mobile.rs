@@ -76,3 +76,14 @@ pub async fn android_install_update(window: tauri::WebviewWindow, expected_versi
     window.state::<MobileTools>().0.run_mobile_plugin("installUpdate", serde_json::json!({"expectedVersion": expected_version}))
         .map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub async fn android_update_status(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    if window.label() != "main" { return Err("只能从主窗口读取更新进度".into()); }
+    window.state::<MobileTools>().0.run_mobile_plugin("updateStatus", ()).map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub async fn android_cancel_update(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "main" { return Err("只能从主窗口取消更新".into()); }
+    window.state::<MobileTools>().0.run_mobile_plugin("cancelUpdate", ()).map_err(|e| e.to_string())
+}

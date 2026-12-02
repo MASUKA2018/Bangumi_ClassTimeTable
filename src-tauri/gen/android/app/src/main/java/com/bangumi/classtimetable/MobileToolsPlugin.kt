@@ -31,6 +31,10 @@ class MobileToolsPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun installUpdate(invoke: Invoke) = updater.install(invoke, invoke.parseArgs(InstallUpdateArgs::class.java).expectedVersion)
     @Command
+    fun updateStatus(invoke: Invoke) = updater.status(invoke)
+    @Command
+    fun cancelUpdate(invoke: Invoke) = updater.cancel(invoke)
+    @Command
     fun consumeLaunch(invoke: Invoke) {
         val raw = activity.intent?.getStringExtra(NOTIFICATION_OBJ_INTENT_KEY)
         activity.intent?.removeExtra(NOTIFICATION_OBJ_INTENT_KEY)
