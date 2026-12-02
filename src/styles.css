@@ -1043,3 +1043,8 @@ html[data-reminder='true'] #root {
     transition-duration: 0.01ms !important;
   }
 }
+
+.update-notice { border: 1px solid var(--border); margin: auto; max-width: 480px; color: var(--text); background: var(--panel); }
+.update-notice::backdrop { background: var(--overlay); }
+.update-notice .release-notes { max-height: 35dvh; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+.update-notice-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; flex-wrap: wrap; }

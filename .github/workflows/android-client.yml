@@ -25,6 +25,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
       - name: Install Android build dependencies
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -33,14 +36,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Build isolated Android QA APK
-        run: npx tauri android build --apk --target aarch64 --debug
+      - name: Build unsigned production Android APK
+        run: npx tauri android build --apk --target aarch64
       - name: Test Android update selection and APK reuse
         working-directory: src-tauri/gen/android
-        run: ./gradlew :app:testUniversalDebugUnitTest -x :app:rustBuildArm64Debug --console=plain
+        run: ./gradlew :app:testUniversalReleaseUnitTest -x :app:rustBuildArm64Release --console=plain
       - uses: actions/upload-artifact@v4
         with:
-          name: bangumi-android-arm64-qa
-          path: src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          name: bangumi-android-arm64-unsigned
+          path: src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
           if-no-files-found: error
           retention-days: 14

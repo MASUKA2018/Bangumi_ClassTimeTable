@@ -40,7 +40,7 @@ permissions:
 jobs:
   build:
     name: Build macOS application
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
 
     steps:
@@ -55,6 +55,8 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - name: Cache Rust build output
         uses: swatinem/rust-cache@v2
@@ -76,17 +78,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            npm run desktop:build -- --bundles app
+            npm run desktop:build -- --target aarch64-apple-darwin --bundles app
           else
-            npm run desktop:build -- --bundles app --config src-tauri/tauri.unsigned.conf.json
+            npm run desktop:build -- --target aarch64-apple-darwin --bundles app --config src-tauri/tauri.unsigned.conf.json
           fi
 
       - name: Archive application bundle
         run: |
-          ditto -c -k --sequesterRsrc --keepParent "src-tauri/target/release/bundle/macos/番组课表.app" "src-tauri/target/release/bundle/macos/bangumi-class-timetable-macos.app.zip"
+          ditto -c -k --sequesterRsrc --keepParent "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/番组课表.app" "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/bangumi-class-timetable-macos.app.zip"
           # Native tar preserves executable modes and symlinks, also for unsigned CI builds.
-          tar -czf "src-tauri/target/release/bundle/macos/bangumi-class-timetable-macos.app.tar.gz" -C "src-tauri/target/release/bundle/macos" "番组课表.app"
-          node -e 'const fs=require("node:fs"); const pkg=require("./package.json"); fs.writeFileSync("src-tauri/target/release/bundle/macos/build-metadata.json",JSON.stringify({version:pkg.version,os:process.platform,arch:process.arch}));'
+          tar -czf "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/bangumi-class-timetable-macos.app.tar.gz" -C "src-tauri/target/aarch64-apple-darwin/release/bundle/macos" "番组课表.app"
+          node -e 'const fs=require("node:fs"); const pkg=require("./package.json"); fs.writeFileSync("src-tauri/target/aarch64-apple-darwin/release/bundle/macos/build-metadata.json",JSON.stringify({version:pkg.version,os:process.platform,arch:"arm64"}));'
 
       - name: Upload macOS packages
         uses: actions/upload-artifact@v7
@@ -95,7 +97,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           path: |
-            src-tauri/target/release/bundle/macos/bangumi-class-timetable-macos.app.zip
-            src-tauri/target/release/bundle/macos/*.tar.gz
-            src-tauri/target/release/bundle/macos/*.sig
-            src-tauri/target/release/bundle/macos/build-metadata.json
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/bangumi-class-timetable-macos.app.zip
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.tar.gz
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.sig
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/build-metadata.json

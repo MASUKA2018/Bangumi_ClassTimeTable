@@ -1,3 +1,4 @@
+import UpdateNotice from './components/UpdateNotice'
 import { useClockTask, installDisplayClock } from './lib/displayClock'
 import { useSubjectEnrichment, mergeSubjectMetadata } from './lib/subjectEnrichment'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -205,6 +206,7 @@ export default function App() {
   const [dayCursor, setDayCursor] = useState(0) // 日/周/月游标提升到 App:迷你月历跳转 + 键盘翻页
   const [weekCursor, setWeekCursor] = useState(0)
   const [monthCursor, setMonthCursor] = useState<MonthCursor | null>(null) // null = 默认月
+  const [updateNoticeOpen, setUpdateNoticeOpen] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
   const [behindOpen, setBehindOpen] = useState(false)
@@ -1153,14 +1155,14 @@ export default function App() {
     }, direction)
   }, [effView, effMonthCursor])
   const swipePagingRef = useSwipePaging(pageBy,
-    !(behindOpen || mobileMenuOpen || advOpen || showSettings || showAbout || showPending || showReview || (!wide && openId !== null) || (archive && effView === 'week')),
+    !(updateNoticeOpen || behindOpen || mobileMenuOpen || advOpen || showSettings || showAbout || showPending || showReview || (!wide && openId !== null) || (archive && effView === 'week')),
     `${seasonSel}:${effView}`,
   )
 
   // 键盘快捷键:←/→ 翻页,Home 回到今天/本周/本月,D/W/M 切视图
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (behindOpen || mobileMenuOpen || showSettings || showAbout || showPending || showReview || (!wide && openId !== null)) return
+      if (updateNoticeOpen || behindOpen || mobileMenuOpen || showSettings || showAbout || showPending || showReview || (!wide && openId !== null)) return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))
         return
@@ -1194,7 +1196,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [behindOpen, mobileMenuOpen, showSettings, showAbout, showPending, showReview, wide, openId, effView, archive, pageBy, changeView, pageDay, pageWeek, pageMonthTo])
+  }, [updateNoticeOpen, behindOpen, mobileMenuOpen, showSettings, showAbout, showPending, showReview, wide, openId, effView, archive, pageBy, changeView, pageDay, pageWeek, pageMonthTo])
 
   useEffect(()=>{
     const back=(event:Event)=>{
@@ -1658,6 +1660,7 @@ export default function App() {
       }}>{t('撤销')}</button><button className="iconbtn" aria-label={t('关闭')} onClick={() => setUndoProgress(null)}>×</button></div>}
 
       {showReview && <QuarterReviewPanel current={season.yyyymm} shows={liveReminderShows ?? []} tracking={tracking} seasons={seasonList} now={now} onClose={()=>setShowReview(false)} />}
+      <UpdateNotice updates={updates} enabled={settings.autoCheckUpdates} blocked={showSettings || showAbout || showPending || showReview || openId !== null || mobileMenuOpen} onOpenChange={setUpdateNoticeOpen} onReview={() => { setShowSettings(true); window.setTimeout(() => document.getElementById('app-update-center')?.scrollIntoView({block:'start'}),100) }} />
       {showSettings && (
         <SettingsPanel
           settings={settings}

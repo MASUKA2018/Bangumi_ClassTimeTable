@@ -53,7 +53,7 @@ export default function DesktopFeatures({ settings, onChange, updates, onRefresh
       <label className="feature-field"><span>{t('提醒自动关闭')}</span><select aria-label={t('提醒自动关闭')} value={settings.reminderDismissSeconds} onChange={e => onChange({ reminderDismissSeconds: Number(e.target.value) })}>{[15,30,60,0].map(x => <option key={x} value={x}>{x ? t('{n} 秒', { n: x }) : t('不自动关闭')}</option>)}</select></label>
       <p className="feature-hint">{t(isAndroidApp() ? '开启系统后台提醒后，已安排的通知可在应用进入后台后显示。' : '鼠标悬停时暂停关闭。程序需保持运行；错过超过 5 分钟的逐集提醒不会集中补发。')}</p>
     </section>
-    <section className="feature-section"><h3>{t('更新中心')}</h3>
+    <section id="app-update-center" className="feature-section"><h3>{t('更新中心')}</h3>
       <div className="feature-field"><span>{t('程序版本')} {__APP_VERSION__}</span><button className="iconbtn" disabled={!supportsAppUpdates() || ['checking','installing'].includes(updates.status)} onClick={updates.check}>{t(updates.status === 'checking' ? '正在检查…' : '检查新版本')}</button><a href={RELEASES_URL} target="_blank" rel="noreferrer">{t('下载页面')}</a></div>
       <label className="feature-field"><span>{t('每天检查版本（不自动安装）')}</span><input type="checkbox" checked={settings.autoCheckUpdates} onChange={e => onChange({ autoCheckUpdates: e.target.checked })} /></label>
       {updates.checkedAt && <p className="feature-hint">{t('最近检查：{time}', { time: new Date(updates.checkedAt).toLocaleString() })}</p>}
