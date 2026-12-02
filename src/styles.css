@@ -1044,7 +1044,7 @@ html[data-reminder='true'] #root {
   }
 }
 
-.update-notice { border: 1px solid var(--border); margin: auto; max-width: 480px; color: var(--text); background: var(--panel); }
+.update-notice { position: fixed; inset: 0; margin: auto; width: min(480px, calc(100vw - 24px)); height: fit-content; max-height: calc(100dvh - 24px); overflow: auto; color: var(--text); background: var(--card); }
 .update-notice::backdrop { background: var(--overlay); }
 .update-notice .release-notes { max-height: 35dvh; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 .update-notice-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; flex-wrap: wrap; }

@@ -55,7 +55,7 @@ export default function DesktopFeatures({ settings, onChange, updates, onRefresh
     </section>
     <section id="app-update-center" className="feature-section"><h3>{t('更新中心')}</h3>
       <div className="feature-field"><span>{t('程序版本')} {__APP_VERSION__}</span><button className="iconbtn" disabled={!supportsAppUpdates() || ['checking','installing'].includes(updates.status)} onClick={updates.check}>{t(updates.status === 'checking' ? '正在检查…' : '检查新版本')}</button><a href={RELEASES_URL} target="_blank" rel="noreferrer">{t('下载页面')}</a></div>
-      <label className="feature-field"><span>{t('每天检查版本（不自动安装）')}</span><input type="checkbox" checked={settings.autoCheckUpdates} onChange={e => onChange({ autoCheckUpdates: e.target.checked })} /></label>
+      <label className="feature-field"><span>{t('每天检查并提醒更新（不自动安装）')}</span><input type="checkbox" checked={settings.autoCheckUpdates} onChange={e => onChange({ autoCheckUpdates: e.target.checked })} /></label>
       {updates.checkedAt && <p className="feature-hint">{t('最近检查：{time}', { time: new Date(updates.checkedAt).toLocaleString() })}</p>}
       {updates.status === 'current' && <p role="status">{t('已是最新版本。')}</p>}
       {updates.update && <div className="update-result"><b>{t('发现新版本')} {updates.update.version}</b><p className="release-notes">{updates.update.body}</p><button className="iconbtn accent" disabled={['checking','installing'].includes(updates.status)} onClick={updates.install}>{t(updates.status === 'installing' ? '正在备份并安装…' : isAndroidApp() ? '下载并安装更新' : '确认安装并重启')}{updates.progress !== null && updates.status === 'installing' ? ` ${updates.progress}%` : ''}</button></div>}
