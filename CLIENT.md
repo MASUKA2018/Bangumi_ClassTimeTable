@@ -2,6 +2,10 @@
 
 客户端使用 Tauri 2 封装现有 React + TypeScript 界面，一套代码构建 Windows、macOS 和 Android。日、周、月课表、筛选、追番进度、数据备份和 Bangumi 个人令牌同步沿用网页版本。2026-10-13 起源码、每日放送数据及版本发布统一维护在 `MASUKA2018/Bangumi_ClassTimeTable`；原 `_Client` 仓库只作历史参考。
 
+## 默认交付方式
+
+后续版本通过 GitHub Actions 构建并发布在线升级，只提供更新所需的桌面升级包、安卓 APK、签名及更新清单；不额外生成或保留本地 App、ZIP、DMG 或安装包交付副本。签名、上传与校验所需文件只放临时目录，发布校验完成后清理。云端构建受阻时先处理云端任务，不自动改成本地构建交付。
+
 ## 本地运行
 
 需要 Node.js 20.19+、Rust 1.90+（含更新插件的最低要求）和平台编译工具：macOS 安装 Xcode Command Line Tools，Windows 安装 Microsoft C++ Build Tools 与 WebView2。
