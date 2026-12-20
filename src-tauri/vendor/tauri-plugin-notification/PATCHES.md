@@ -10,5 +10,7 @@ Android changes:
 - Reattach source JSON after reading saved plans, ignore damaged/null entries, and catch deserialization errors. This supports pending queries, cancellation and boot restoration.
 - Preserve `allowWhileIdle` when serializing all schedule variants.
 - Keep custom `extra` fields in a JSON map; typed Jackson deserialization of the SDK's `JSObject` subclass otherwise discarded the subject ID before saving or opening a notification.
+- Read saved notifications in the broadcast receivers with the settings they were written with. The plain `ObjectMapper` upstream uses there rejects all of them, so nothing was restored after a restart until the app was opened.
+- After a restart, drop missed notifications whose `extra.expiresAt` (epoch milliseconds, set by the app) has passed instead of showing all of them late.
 
 The first Android beta was verified with scheduled notifications in an Android emulator. Physical-device battery management still needs separate validation. Recheck these fixes when upgrading the upstream plugin, then remove this patch when equivalent fixes are available upstream.

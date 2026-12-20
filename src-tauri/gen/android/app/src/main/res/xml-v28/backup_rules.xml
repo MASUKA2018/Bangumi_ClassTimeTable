@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 to 11: only when the backup is end-to-end encrypted. -->
+<full-backup-content>
+    <include domain="root" path="." requireFlags="clientSideEncryption"/>
+    <include domain="file" path="." requireFlags="clientSideEncryption"/>
+    <include domain="database" path="." requireFlags="clientSideEncryption"/>
+    <include domain="sharedpref" path="." requireFlags="clientSideEncryption"/>
+</full-backup-content>

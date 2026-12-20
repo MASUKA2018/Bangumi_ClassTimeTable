@@ -13,6 +13,14 @@ describe('Bangumi on-hold collections', () => {
     const result = mergeRemote({ ...local, status: { 1: 'paused' } }, { ...remote, status: { 1: 'watching' } }, true, new Set())
     expect(result.tracking.status[1]).toBe('paused'); expect(result.pushes[1].type).toBe(4)
   })
+  it('follows a rating cleared in the cloud, but keeps one the cloud never had a collection for', () => {
+    const rated = { ...local, rates: { 1: 8, 2: 6 } }
+    expect(mergeRemote(rated, remote, false, new Set()).tracking.rates).toEqual({ 2: 6 })
+    expect(mergeRemote(rated, remote, false, new Set([1])).tracking.rates).toEqual({ 1: 8, 2: 6 })
+    expect(mergeRemote(rated, { ...remote, rates: { 1: 9 } }, false, new Set()).tracking.rates).toEqual({ 1: 9, 2: 6 })
+    const first = mergeRemote(rated, remote, true, new Set())
+    expect(first.tracking.rates[1]).toBe(8); expect(first.pushes[1].rate).toBe(8)
+  })
   it('protects queued local changes and migrates legacy onHold data', () => {
     expect(mergeRemote(local, remote, false, new Set([1])).tracking.status[1]).toBe('watching')
     expect(mergeRemote(local, { ...remote, status: {}, onHold: [1] }, false, new Set()).tracking.status[1]).toBe('paused')

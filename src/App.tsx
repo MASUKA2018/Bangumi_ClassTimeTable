@@ -51,6 +51,8 @@ import QuarterReviewPanel from './components/QuarterReviewPanel'
 import { cachedData, cachedShows, useBufferedDataCache } from './lib/dataCache'
 import { recordReminder } from './lib/reminderHistory'
 import { isAndroidApp, planAndroidReminders, scheduleAndroidReminders } from './lib/androidReminders'
+import { buildWidgetSnapshot, publishWidget, widgetCoverUrls, widgetTickTarget, type WidgetTick } from './lib/androidWidget'
+import { loadCover } from './lib/covers'
 import {
   buildRichReminderPayload,
   buildEpisodeReminders, episodeReminderSent, markEpisodeReminders,
@@ -181,6 +183,9 @@ export default function App() {
   const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const [androidCount, setAndroidCount] = useState(0)
+  // 系统闹钟负责提醒时,应用内不再计时,否则刚打开应用会把已送达的提醒再弹一次。
+  // 只有缺少通知权限或安排失败才退回应用内提醒。
+  const [androidOwnsReminders, setAndroidOwnsReminders] = useState(true)
   const [androidError, setAndroidError] = useState('')
   const [notificationRevision, setNotificationRevision] = useState(0)
   const [coverRevision, setCoverRevision] = useState(0)
@@ -602,8 +607,8 @@ export default function App() {
     if (!isAndroidApp() || !liveReminderShows) return
     let alive=true
     const timer=window.setTimeout(()=>{
-      scheduleAndroidReminders(liveReminderShows,tracking,settings,Date.now(),scheduledRevision.current!==notificationRevision).then(count=>{scheduledRevision.current=notificationRevision;if(alive){setAndroidCount(count);setAndroidError('')}})
-        .catch(()=>{if(alive){setAndroidError(t('系统提醒安排失败，请检查通知权限并重新打开应用。'));setAndroidCount(0)}})
+      scheduleAndroidReminders(liveReminderShows,tracking,settings,Date.now(),scheduledRevision.current!==notificationRevision).then(count=>{scheduledRevision.current=notificationRevision;if(alive){setAndroidCount(count??0);setAndroidOwnsReminders(count!==null);setAndroidError('')}})
+        .catch(()=>{if(alive){setAndroidError(t('系统提醒安排失败，请检查通知权限并重新打开应用。'));setAndroidCount(0);setAndroidOwnsReminders(false)}})
     },1000)
     return ()=>{alive=false;window.clearTimeout(timer)}
   },[androidSignature,notificationRevision])
@@ -787,6 +792,41 @@ export default function App() {
     [scheduleDrain, commitTracking],
   )
 
+  // 桌面小组件:排期或进度变化时交出快照,并写入在小组件上标记的集数。
+  // 按小时取整的 now 足够:到点推进由原生端自己完成。
+  const widgetHour = Math.floor(now / 3600_000) * 3600_000
+  const widgetSnapshot = useMemo(
+    () => (isAndroidApp() && liveReminderShows ? JSON.stringify(buildWidgetSnapshot(liveReminderShows, tracking, settings, widgetHour)) : ''),
+    [liveReminderShows, tracking, settings, widgetHour],
+  )
+  const widgetSettled = useRef<WidgetTick[]>([])
+  const widgetCovers = useRef(new Set<string>())
+  const [widgetRevision, setWidgetRevision] = useState(0)
+  useEffect(() => {
+    if (!widgetSnapshot) return
+    let alive = true
+    const timer = window.setTimeout(() => {
+      const settled = widgetSettled.current
+      publishWidget(widgetSnapshot, settled).then((ticks) => {
+        widgetSettled.current = widgetSettled.current.filter((x) => !settled.includes(x))
+        // 小组件只读本机缓存的封面:没在界面上出现过的先下载,完成后再画一次。
+        const covers = widgetCoverUrls(widgetSnapshot).filter((url) => !widgetCovers.current.has(url))
+        if (covers.length) {
+          covers.forEach((url) => widgetCovers.current.add(url))
+          void Promise.allSettled(covers.map(loadCover)).then(() => setWidgetRevision((x) => x + 1))
+        }
+        if (!ticks.length || !alive) return
+        for (const tick of ticks) {
+          const target = widgetTickTarget(tick, trackingRef.current)
+          if (target !== null) setWatched(tick.id, target)
+        }
+        widgetSettled.current = ticks
+        setWidgetRevision((x) => x + 1) // 记录已写入,回报给小组件
+      }).catch((e) => recordDiagnostic('widget', 'publish', 'error', undefined, e))
+    }, 300)
+    return () => { alive = false; window.clearTimeout(timer) }
+  }, [widgetSnapshot, notificationRevision, widgetRevision, setWatched])
+
   const retrySubject = useCallback(async (id: number) => {
     if (syncingRef.current || drainingRef.current) throw new Error(t('同步正在进行，请稍后重试。'))
     const acc = await ensureFresh()
@@ -860,12 +900,11 @@ export default function App() {
 
   const setMemo = useCallback(
     (id: number, memo: CollectMemo) => {
-      setTracking((t) => {
-        const memos = { ...t.memos }
-        if (Object.keys(memo).length === 0) delete memos[id]
-        else memos[id] = memo
-        return { ...t, memos }
-      })
+      const memos = { ...trackingRef.current.memos }
+      if (Object.keys(memo).length === 0) delete memos[id]
+      else memos[id] = memo
+      const next = { ...trackingRef.current, memos }
+      trackingRef.current = next; setTracking(next)
       const acc = accountRef.current
       const st = trackingRef.current.status[id]
       if (acc && !acc.invalid && st && !syncPausedRef.current) {
@@ -884,12 +923,11 @@ export default function App() {
 
   const setRate = useCallback(
     (id: number, rate: number) => {
-      setTracking((t) => {
-        const rates = { ...t.rates }
-        if (rate === 0) delete rates[id]
-        else rates[id] = rate
-        return { ...t, rates }
-      })
+      const rates = { ...trackingRef.current.rates }
+      if (rate === 0) delete rates[id]
+      else rates[id] = rate
+      const next = { ...trackingRef.current, rates }
+      trackingRef.current = next; setTracking(next)
       const acc = accountRef.current
       const st = trackingRef.current.status[id]
       // bgm 的评分挂在收藏上:未收藏只存本机,不回写
@@ -954,7 +992,7 @@ export default function App() {
 
   useClockTask(() => {
     const now = Date.now()
-    if (!liveReminderShows || (isAndroidApp() && settings.androidBackgroundReminders && androidCount>0)) return
+    if (!liveReminderShows || (isAndroidApp() && settings.androidBackgroundReminders && androidOwnsReminders)) return
     const dueKinds = REMINDER_KINDS.filter(
       (kind) =>
         !reminderSending.current.has(kind) &&
@@ -991,13 +1029,13 @@ export default function App() {
     return () => {
       alive = false
     }
-  }, [liveReminderShows, now, settings, actualTheme, setReminderKindStatus, tracking, androidCount])
+  }, [liveReminderShows, now, settings, actualTheme, setReminderKindStatus, tracking, androidOwnsReminders])
 
   const relativeSending = useRef(false)
   const relativeRetryAt = useRef(0)
   useClockTask(() => {
     const now = Date.now()
-    if (!liveReminderShows || (isAndroidApp() && settings.androidBackgroundReminders && androidCount>0) || relativeSending.current || now < relativeRetryAt.current || isQuietTime(settings, now)) return
+    if (!liveReminderShows || (isAndroidApp() && settings.androidBackgroundReminders && androidOwnsReminders) || relativeSending.current || now < relativeRetryAt.current || isQuietTime(settings, now)) return
     const due = buildEpisodeReminders(liveReminderShows, tracking, { ...settings, theme: actualTheme }, now).filter(x => !episodeReminderSent(x.key))
     const snoozes = snoozedReminders().filter(x => x.due <= now)
     if (!due.length && !snoozes.length) return
@@ -1020,7 +1058,7 @@ export default function App() {
       } catch (error) { console.warn('逐集／稍后提醒失败', error) }
       finally { relativeSending.current = false; relativeRetryAt.current = Date.now() + 60_000 }
     })()
-  }, [liveReminderShows, tracking, settings, actualTheme, now, androidCount])
+  }, [liveReminderShows, tracking, settings, actualTheme, now, androidOwnsReminders])
 
   const exportIcs = useCallback(async () => {
     try { if (effShows) await downloadIcs(buildIcs(effShows, tracking, Date.now())) }
@@ -1222,13 +1260,16 @@ export default function App() {
     })).then(listener=>{if(alive)dispose=()=>listener.unregister();else listener.unregister()}).catch(()=>{})
     return ()=>{alive=false;dispose?.()}
   },[openDetail])
+  const launchShows=useRef(liveReminderShows);launchShows.current=liveReminderShows
   useEffect(()=>{
-    if(!isAndroidApp() || !liveReminderShows)return
+    if(!isAndroidApp() || liveReminderShows===null)return
     let alive=true
-    import('@tauri-apps/api/core').then(({invoke})=>invoke<number|null>('android_launch_subject')).then(id=>{
-      if(alive && id && liveReminderShows.some(show=>show.id===id)){setSeasonSel('live');openDetail(id)}
-    }).catch(()=>{})
-    return ()=>{alive=false}
+    // 启动时读一次;应用已在运行时,由原生端在收到通知或小组件的点击后触发 btt-launch。
+    const open=()=>{void import('@tauri-apps/api/core').then(({invoke})=>invoke<number|null>('android_launch_subject')).then(id=>{
+      if(alive && id && launchShows.current?.some(show=>show.id===id)){setSeasonSel('live');setShowSettings(false);setShowPending(false);openDetail(id)}
+    }).catch(()=>{})}
+    open();window.addEventListener('btt-launch',open)
+    return ()=>{alive=false;window.removeEventListener('btt-launch',open)}
   },[liveReminderShows===null,openDetail])
 
   const panelW = effView === 'day' ? settings.panelWidthDay : settings.panelWidth

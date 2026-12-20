@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+. The app's data holds the Bangumi token: it goes to the cloud only end-to-end encrypted, moving to a new phone stays possible. -->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true"/>
+    <device-transfer/>
+</data-extraction-rules>

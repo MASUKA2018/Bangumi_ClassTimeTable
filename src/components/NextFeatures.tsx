@@ -5,6 +5,7 @@ import { reloadCovers } from '../lib/covers'
 import { reminderHistory } from '../lib/reminderHistory'
 import { mergePreferences, parsePreferences, preferencesRequest, sharePreferences, type SharedPreferences } from '../lib/preferences'
 import { isAndroidApp } from '../lib/androidReminders'
+import { pinWidget } from '../lib/androidWidget'
 import { requestNotificationAccess } from '../lib/notifications'
 import { t } from '../lib/i18n'
 
@@ -27,6 +28,7 @@ export default function NextFeatures({ settings,onChange,onApplyPreferences,andr
       <button className="iconbtn" onClick={()=>setHistory(reminderHistory())}>{t('刷新提醒历史')}</button><p className="feature-hint">{t('本机保留最近 30 天、最多 200 条。已安排不代表系统已经送达。')}</p>
       <div className="reminder-history">{history.length?[...history].reverse().slice(0,30).map((x,i)=><p key={`${x.at}:${i}`}><time>{new Date(x.at).toLocaleString()}</time> · {t(({shown:'已显示',scheduled:'已安排',denied:'未获通知权限',failed:'提醒失败'})[x.result])}<br/>{x.titles.join('、')}</p>):<p>{t('暂无提醒历史。')}</p>}</div>
     </section>
+    {isAndroidApp()&&<section className="feature-section"><h3>{t('桌面小组件')}</h3><p className="feature-hint">{t('在桌面显示下一集倒计时和待看集数，点圆圈标记看完，点番名打开详情。可拉大，平板上分两栏。')}</p><button className="iconbtn" disabled={busy} onClick={()=>void act(async()=>{setMessage(t(await pinWidget()?'请在弹出的窗口中确认。没有弹出时，长按桌面空白处，在小组件里找到“番组课表”。小米手机在“小部件 → 全部应用”最下方的“安卓小部件”里。':'当前桌面不支持直接添加。请长按桌面空白处，在小组件里找到“番组课表”。小米手机在“小部件 → 全部应用”最下方的“安卓小部件”里。'))})}>{t('添加桌面小组件')}</button></section>}
     <section className="feature-section"><h3>{t('跨设备设置同步')}</h3><p className="feature-hint">{t('可选连接自己的 WebDAV 同步文件。只同步显示和筛选偏好，不包含账号、令牌、观看进度或同步密码；密码仅在本次打开设置时使用。')}</p>
       {(['endpoint','username','password'] as const).map((key,i)=><label className="feature-field" key={key}><span>{t(['同步文件 HTTPS 地址','用户名','密码'][i])}</span><input type={key==='password'?'password':key==='endpoint'?'url':'text'} autoComplete="off" value={connection[key]??''} placeholder={key==='endpoint'?'https://…/bangumi-preferences.json':undefined} onChange={e=>{setConnection({...connection,[key]:e.target.value});setRemote(null)}}/></label>)}
       <label className="feature-field"><span>{t('同时同步提醒偏好')}</span><input type="checkbox" checked={includeReminders} onChange={e=>setIncludeReminders(e.target.checked)}/></label><p className="feature-hint">{t('关闭此项，各台设备继续使用自己的提醒设置。同步文件所在目录需提前建立。')}</p>

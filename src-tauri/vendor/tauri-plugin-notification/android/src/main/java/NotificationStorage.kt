@@ -6,6 +6,9 @@ package app.tauri.notification
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.fasterxml.jackson.annotation.JsonAutoDetect
+import com.fasterxml.jackson.annotation.PropertyAccessor
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.json.JSONException
@@ -15,6 +18,14 @@ import java.lang.Exception
 private const val NOTIFICATION_STORE_ID = "NOTIFICATION_STORE"
 // Key used to save action types
 private const val ACTION_TYPES_ID = "ACTION_TYPE_STORE"
+
+/**
+ * For receivers, which run without the plugin. Saved notifications were written by the mapper of the
+ * PluginManager, private fields included; a plain ObjectMapper rejects every one of them.
+ */
+internal fun savedNotificationMapper(): ObjectMapper = ObjectMapper()
+  .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+  .setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY)
 
 class NotificationStorage(private val context: Context, private val jsonMapper: ObjectMapper) {
   fun prepareNotification(request: Notification) {

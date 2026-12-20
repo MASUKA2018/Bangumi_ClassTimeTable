@@ -207,6 +207,8 @@ pub fn run() {
             mobile::android_export_text,
             mobile::android_reminder_settings,
             mobile::android_launch_subject,
+            mobile::android_widget_publish,
+            mobile::android_widget_pin,
             mobile::android_check_update,
             mobile::android_install_update,
             mobile::android_update_status,

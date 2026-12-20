@@ -455,6 +455,7 @@ export function mergeRemote(
       if (rs) status[id] = rs
       if (Object.prototype.hasOwnProperty.call(remote.watched, id)) watched[id] = rw
       if (rr > 0) rates[id] = rr
+      else if (rs) delete rates[id] // 同吐槽:云端清除了评分就清除
       if (rs) {
         if (rm) memos[id] = rm
         else delete memos[id] // bgm 为准:云端清空了就清空

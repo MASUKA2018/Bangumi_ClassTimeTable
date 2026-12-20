@@ -1,12 +1,13 @@
 import type { Settings, Show, Tracking } from '../types'
 import { isNativeApp } from './native'
 import { buildEpisodeReminders, buildRichReminderPayload, isQuietTime, parseReminderMinutes, reminderConfig, richReminderToSystemMessage, type RichReminderPayload } from './notifications'
-import { DAY_MS, displayTz, partsInZone } from './time'
+import { DAY_MS, displayTz, lateNightRef, partsInZone, startOfDayInstant } from './time'
 import { occurrencesBetween } from './schedule'
 import { recordReminder } from './reminderHistory'
 
 export const isAndroidApp = () => isNativeApp() && /Android/i.test(navigator.userAgent)
-export interface PlannedReminder { id: number; key: string; at: number; payload: RichReminderPayload }
+/** expiresAt: 关机错过后,开机补发的最晚时刻 */
+export interface PlannedReminder { id: number; key: string; at: number; expiresAt: number; payload: RichReminderPayload }
 /** Convert a civil date without assuming that every local day has 24 hours. */
 function civilTime(now: number, day: number, minutes: number, tz: string): number | null {
   const p=partsInZone(now,tz), civil=Date.UTC(p.y,p.mo-1,p.d+day,Math.floor(minutes/60),minutes%60)
@@ -23,7 +24,8 @@ export function planAndroidReminders(shows: Show[], tracking: Tracking, settings
     const at=civilTime(now,day,parseReminderMinutes(conf.time),displayTz(settings))
     if (at===null || at<=now || isQuietTime(settings,at)) continue
     const payload=buildRichReminderPayload(shows,tracking,settings,at,kind)
-    if (payload.items.length) plans.push({key:`daily:${kind}:${at}`,at,payload})
+    if (payload.items.length) plans.push({key:`daily:${kind}:${at}`,at,payload,
+      expiresAt:startOfDayInstant(lateNightRef(at,settings),displayTz(settings))+DAY_MS+settings.lateNightCutoff*3600_000})
   }
   for (const show of shows) {
     if (tracking.status[show.id]!=='watching') continue
@@ -37,7 +39,7 @@ export function planAndroidReminders(shows: Show[], tracking: Tracking, settings
     for (const occurrence of occurrencesBetween(show,now-offset,now+7*DAY_MS-offset)) {
       const at=occurrence.t+offset
       if (at<=now) continue
-      for (const item of buildEpisodeReminders([show],tracking,settings,at)) plans.push({key:item.key,at,payload:item.payload})
+      for (const item of buildEpisodeReminders([show],tracking,settings,at)) plans.push({key:item.key,at,payload:item.payload,expiresAt:Math.max(at,occurrence.t)+3600_000})
     }
   }
   const ids=new Set<number>()
@@ -49,11 +51,12 @@ export function planAndroidReminders(shows: Show[], tracking: Tracking, settings
     ids.add(id); return {...plan,id}
   })
 }
-let queue=Promise.resolve(0)
-export function scheduleAndroidReminders(shows: Show[], tracking: Tracking, settings: Settings, now: number, force = false): Promise<number> {
+let queue:Promise<number|null>=Promise.resolve(0)
+/** 返回已安排条数;没有通知权限时返回 null。 */
+export function scheduleAndroidReminders(shows: Show[], tracking: Tracking, settings: Settings, now: number, force = false): Promise<number | null> {
   const run=async () => {
     const { isPermissionGranted, pending, cancel, createChannel, Importance }=await import('@tauri-apps/plugin-notification')
-    if (!await isPermissionGranted()) return 0
+    if (!await isPermissionGranted()) return null
     const plans=planAndroidReminders(shows,tracking,settings,now)
     const previous=(await pending()).filter(x=>x.id>=0x10000000 && x.id<0x20000000)
     const wanted=new Map(plans.map(x=>[x.id,x]))
@@ -64,13 +67,15 @@ export function scheduleAndroidReminders(shows: Show[], tracking: Tracking, sett
     for (const plan of plans) {
       const msg=richReminderToSystemMessage(plan.payload)
       const old=previous.find(x=>x.id===plan.id)
-      if (!force && old?.body===msg.body && Date.parse(String(old.schedule?.at?.date))===plan.at) continue
+      const same=old?.body===msg.body && Date.parse(String(old.schedule?.at?.date))===plan.at
+      if (!force && same) continue
       // The Android plugin's single notify path does not persist its schedule.
       // batch stores plans, making pending(), cancel() and boot restoration reliable.
-      await invoke('plugin:notification|batch',{notifications:[{ ...msg,id:plan.id,channelId:'bangumi-schedule',
+      await invoke('plugin:notification|batch',{notifications:[{ ...msg,largeBody:msg.body,id:plan.id,channelId:'bangumi-schedule',
         schedule:{at:{date:new Date(plan.at).toISOString(),repeating:false,allowWhileIdle:true}},
-        extra:{btt:true,bttAt:plan.at,showId:plan.payload.items[0]?.id,key:plan.key},autoCancel:true }]})
-      recordReminder(plan.payload,'scheduled',plan.at)
+        extra:{btt:true,bttAt:plan.at,showId:plan.payload.items[0]?.id,key:plan.key,expiresAt:plan.expiresAt},autoCancel:true }]})
+      // 切回应用时的重新登记不是新提醒,不重复写入历史。
+      if (!same) recordReminder(plan.payload,'scheduled',plan.at)
     }
     return plans.length
   }

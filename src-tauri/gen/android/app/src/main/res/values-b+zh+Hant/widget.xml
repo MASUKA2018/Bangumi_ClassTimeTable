@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">追番提醒</string>
+    <string name="widget_about">下一集倒數和待看集數，點圓圈標記看完</string>
+    <string name="widget_waiting">點這裡開啟番組課表，載入追番提醒</string>
+</resources>

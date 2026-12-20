@@ -26,7 +26,6 @@ import androidx.core.app.RemoteInput
 import app.tauri.Logger
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.PluginManager
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.json.JSONException
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -460,7 +459,7 @@ class NotificationDismissReceiver : BroadcastReceiver() {
     val isRemovable =
       intent.getBooleanExtra(NOTIFICATION_IS_REMOVABLE_KEY, true)
     if (isRemovable) {
-      val notificationStorage = NotificationStorage(context, ObjectMapper())
+      val notificationStorage = NotificationStorage(context, savedNotificationMapper())
       notificationStorage.deleteNotification(intExtra.toString())
     }
   }
@@ -486,7 +485,7 @@ class TimedNotificationPublisher : BroadcastReceiver() {
     if (id == Int.MIN_VALUE) {
       Logger.error(Logger.tags("Notification"), "No valid id supplied", null)
     }
-    val storage = NotificationStorage(context, ObjectMapper())
+    val storage = NotificationStorage(context, savedNotificationMapper())
 
     val savedNotification = storage.getSavedNotification(id.toString())
     if (savedNotification != null) {
@@ -547,7 +546,7 @@ class LocalNotificationRestoreReceiver : BroadcastReceiver() {
       )
       if (um == null || !um.isUserUnlocked) return
     }
-    val storage = NotificationStorage(context, ObjectMapper())
+    val storage = NotificationStorage(context, savedNotificationMapper())
     val ids = storage.getSavedNotificationIds()
     val notifications = mutableListOf<Notification>()
     val updatedNotifications = mutableListOf<Notification>()
@@ -557,6 +556,12 @@ class LocalNotificationRestoreReceiver : BroadcastReceiver() {
       if (schedule != null && schedule is NotificationSchedule.At) {
         val at: Date = schedule.date
         if (at.before(Date())) {
+          // The app says until when a reminder still makes sense; yesterday's is not worth showing.
+          val expiresAt = (notification.extra?.get("expiresAt") as? Number)?.toLong()
+          if (expiresAt != null && expiresAt < System.currentTimeMillis()) {
+            storage.deleteNotification(id)
+            continue
+          }
           // modify the scheduled date in order to show notifications that would have been delivered while device was off.
           val newDateTime = Date().time + 15 * 1000
           schedule.date = Date(newDateTime)

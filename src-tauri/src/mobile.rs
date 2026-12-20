@@ -64,6 +64,44 @@ pub async fn android_launch_subject(window: tauri::WebviewWindow) -> Result<Opti
         .map_err(|_| "无法读取启动通知".into())
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct WidgetTick {
+    id: u32,
+    from: u32,
+    to: u32,
+}
+/// Leaves the schedule for the home screen widget and returns what was marked there.
+#[tauri::command]
+pub async fn android_widget_publish(
+    window: tauri::WebviewWindow,
+    snapshot: String,
+    settled: Vec<WidgetTick>,
+) -> Result<Vec<WidgetTick>, String> {
+    if window.label() != "main" || snapshot.len() > 512 * 1024 {
+        return Err("小组件数据无效".into());
+    }
+    let settled = serde_json::to_string(&settled).map_err(|e| e.to_string())?;
+    window
+        .state::<MobileTools>()
+        .0
+        .run_mobile_plugin(
+            "publishWidget",
+            serde_json::json!({"snapshot":snapshot,"settled":settled}),
+        )
+        .map_err(|_| "无法更新桌面小组件".into())
+}
+#[tauri::command]
+pub async fn android_widget_pin(window: tauri::WebviewWindow) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("只能从主窗口添加小组件".into());
+    }
+    window
+        .state::<MobileTools>()
+        .0
+        .run_mobile_plugin("pinWidget", ())
+        .map_err(|_| "无法添加桌面小组件".into())
+}
+
 #[tauri::command]
 pub async fn android_check_update(window: tauri::WebviewWindow) -> Result<Option<serde_json::Value>, String> {
     if window.label() != "main" { return Err("只能从主窗口检查更新".into()); }

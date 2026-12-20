@@ -62,47 +62,52 @@ export const pad = (n: number) => String(n).padStart(2, '0')
 export const lateNightRef = (now: number, settings: Settings) => now - settings.lateNightCutoff * 3600_000
 
 /**
- * 近期实播时刻作为格位依据:取 epDates 末三集里"一周内相位"的众数代表。
- * bangumi-data 的 begin 时刻可能是占位值(如光美 01:00 JST,真实 08:30),
- * 有逐集实播记录时应以实播为准;取众数防一次性特番时刻带偏,平手取最新。
+ * 实播时刻(按集号排序)末三集里,至少出现两次的周期内相位;取最近一次的时刻。
+ * 一次性的特番/休播不构成节奏;同刻放出的多集只算一次。
  */
-function recentEpSlotBase(show: Show, ref?: number): number | undefined {
+export function recordedPhase(times: number[], pm: number): number | undefined {
+  const last = times.slice(-3)
+  for (let i = last.length - 1; i > 0; i--) for (let j = i - 1; j >= 0; j--) {
+    const gap = last[i] - last[j]
+    if (gap > pm / 2 && Math.abs(gap - Math.round(gap / pm) * pm) <= 30 * 60_000) return last[i]
+  }
+  return undefined
+}
+
+/**
+ * 实播时刻作为格位依据。bangumi-data 的 begin 时刻可能是占位值(如光美
+ * 01:00 JST,真实 08:30),有逐集实播记录时应以实播为准。
+ * 形成节奏的与 schedule.ts 推算下一集用同一条规则;只有零散记录时,
+ * 只在它就是本期这一集时采用,过后回到常规时刻。归档季不传 ref,取末集。
+ */
+function recordedSlotBase(show: Show, ref?: number): number | undefined {
   const m = show.airFix?.epDates
   if (!m) return undefined
   const ts = Object.keys(m)
     .map(Number)
     .filter((n) => Number.isFinite(n) && n > 0)
     .sort((a, b) => a - b)
-    .slice(-3)
     .map((ep) => Date.parse(m[String(ep)]))
     .filter((t) => !Number.isNaN(t))
-    // 时效窗:季初的世界首映/先行特映(如盗掘王 6/13 提前 3.5 周)不该在
-    // 正式周更开始后仍决定格位;只信参考时刻前 35 天(5 个周周期,容得下
-    // 维基漏记)到后 14 天(已公布的未来场次是最新鲜的相位信号)内的实播。
-    // 归档季不传 ref:静态数据的末三集相位就是终局相位。
-    .filter((t) => ref === undefined || (t >= ref - 35 * DAY_MS && t <= ref + 14 * DAY_MS))
   if (!ts.length) return undefined
-  const week = 7 * DAY_MS
-  const phase = (t: number) => ((t % week) + week) % week
-  let best: number | undefined
-  let bestVotes = 0
-  for (const t of ts) {
-    const votes = ts.filter((u) => phase(u) === phase(t)).length
-    if (votes > bestVotes || (votes === bestVotes && (best === undefined || t > best))) {
-      best = t
-      bestVotes = votes
-    }
+  const pm = show.periodDays * DAY_MS
+  const last = ts[ts.length - 1]
+  if (show.broadcastAt === undefined || show.broadcastAt <= last) {
+    const phase = recordedPhase(ts, pm)
+    if (phase !== undefined) return phase
   }
-  return best
+  if (ref === undefined) return last
+  const current = ts.filter((t) => t > ref - pm && t < ref + pm)
+  return current.sort((a, b) => Math.abs(a - ref) - Math.abs(b - ref))[0]
 }
 
-/** 计算某番在展示时区下的课表格位置(近期实播 > 锚点校正 > broadcast 锚点 > begin)。
- *  ref = 时效参考时刻(通常传 now),过滤掉过期的先行记录;归档季不传。 */
+/** 计算某番在展示时区下的课表格位置(锚点校正 > 实播 > broadcast 锚点 > begin,与 schedule.ts 的推算一致)。
+ *  ref = 参考时刻(通常传 now),用于判断零散的实播记录是否属于本期;归档季不传。 */
 export function slotFor(show: Show, settings: Settings, ref?: number): AirSlot {
   const tz = displayTz(settings)
   const anchorT = show.airFix?.anchorAt ? Date.parse(show.airFix.anchorAt) : NaN
   const slotBase =
-    recentEpSlotBase(show, ref) ?? (Number.isNaN(anchorT) ? (show.broadcastAt ?? (show.timePending ? undefined : show.begin)) : anchorT)
+    Number.isNaN(anchorT) ? (recordedSlotBase(show, ref) ?? show.broadcastAt ?? (show.timePending ? undefined : show.begin)) : anchorT
   if (slotBase && show.periodDays === 7) {
     const p = partsInZone(slotBase, tz)
     let day = p.wd

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">アニメ通知</string>
+    <string name="widget_about">次の放送までの時間と未視聴話数。丸をタップで視聴済み</string>
+    <string name="widget_waiting">タップしてアプリを開くと表示されます</string>
+</resources>

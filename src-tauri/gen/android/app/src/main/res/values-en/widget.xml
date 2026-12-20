@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Anime reminders</string>
+    <string name="widget_about">Countdown to the next episode and what is left to watch</string>
+    <string name="widget_waiting">Tap to open the app and load your reminders</string>
+</resources>

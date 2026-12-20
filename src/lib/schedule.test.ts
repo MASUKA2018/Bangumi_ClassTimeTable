@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Show } from '../types'
-import { DAY_MS } from './time'
+import { DAY_MS, slotFor } from './time'
+import { DEFAULT_SETTINGS } from './store'
 import { airedCount, epTime, nextEpisode, occurrencesBetween } from './schedule'
 
 // Actual P0D entry present in the affected 0.6.4 installation's public-data cache.
@@ -101,6 +102,82 @@ describe('long series without linear scans', () => {
         let expected=0
         for(let ep=1;ep<=12;ep++){const time=epTime(show,ep);if(time!==null && time<=now)expected=ep}
         expect(airedCount(show,now)).toBe(expected)
+      }
+    }
+  })
+})
+
+describe('episodes after recorded broadcasts', () => {
+  const W = 7 * DAY_MS
+  const jst = (text: string) => Date.parse(`${text}:00+09:00`)
+  const iso = (times: Record<number, string>) => Object.fromEntries(Object.entries(times).map(([ep, t]) => [ep, new Date(jst(t)).toISOString()]))
+  const show = (begin: string, epDates: Record<number, string>, epsTotal?: number): Show => ({ ...weekly, begin: jst(begin), epsTotal, airFix: { epDates: iso(epDates) } })
+  const settings = { ...DEFAULT_SETTINGS, tzMode: 'jst' as const, lateNightCutoff: 0 }
+  const now = jst('2026-12-21T00:30')
+
+  it('keeps the recorded weekly time instead of falling back to the first-broadcast time', () => {
+    // 赛博朋克：边缘行者 2 — slot said Tue 16:00, next episode Tue 01:00.
+    const edge = show('2026-10-20T01:00', { 1: '2026-10-20T16:00', 2: '2026-10-27T16:00', 3: '2026-11-03T16:00', 4: '2026-11-10T16:00', 5: '2026-11-17T16:00' }, 12)
+    expect(airedCount(edge, now)).toBe(9)
+    expect(nextEpisode(edge, now)).toEqual({ ep: 10, epEnd: 10, t: jst('2026-12-22T16:00') })
+    expect(slotFor(edge, settings, now)).toMatchObject({ day: 2, label: '16:00' })
+    // Long after the last record, too.
+    expect(slotFor(edge, settings, now + 5 * W)).toMatchObject({ day: 2, label: '16:00' })
+  })
+  it('continues a run days ahead of the first-broadcast date without skipping a week', () => {
+    const ahead = show('2026-10-02T23:30', { 10: '2026-11-29T23:30', 11: '2026-12-06T23:30', 12: '2026-12-13T23:30' })
+    expect(epTime(ahead, 13)).toBe(jst('2026-12-20T23:30'))
+    expect(nextEpisode(ahead, now)).toEqual({ ep: 14, epEnd: 14, t: jst('2026-12-27T23:30') })
+  })
+  it('returns to the usual time after one special broadcast', () => {
+    const lens = show('2026-10-04T17:00', { 7: '2026-11-16T13:00', 8: '2026-11-23T13:00', 9: '2026-11-30T13:00', 10: '2026-12-06T23:00' }, 14)
+    expect(epTime(lens, 11)).toBe(jst('2026-12-14T13:00'))
+    expect(slotFor(lens, settings, now)).toMatchObject({ day: 1, label: '13:00' })
+  })
+  it('does not move later episodes because of a single record', () => {
+    const once = show('2026-10-03T18:25', { 10: '2026-12-06T00:00' })
+    expect(epTime(once, 11)).toBe(jst('2026-12-12T18:25'))
+    expect(slotFor(once, settings, now)).toMatchObject({ day: 6, label: '18:25' })
+    expect(slotFor(once, settings, jst('2026-12-06T09:00'))).toMatchObject({ day: 7, label: '00:00' })
+    const premiere = show('2026-07-07T01:00', { 1: '2026-06-13T20:00' })
+    expect(epTime(premiere, 2)).toBe(jst('2026-07-14T01:00'))
+    expect(slotFor(premiere, settings, jst('2026-07-10T01:00'))).toMatchObject({ day: 2, label: '01:00' })
+  })
+  it('follows a broken run after a break, but not records older than a new time slot', () => {
+    const late = show('2026-10-01T22:00', { 5: '2026-10-29T23:00', 6: '2026-11-05T23:00', 7: '2026-11-26T23:00' })
+    expect(epTime(late, 8)).toBe(jst('2026-12-03T23:00'))
+    const moved = { ...late, broadcastAt: jst('2026-12-05T18:00') }
+    expect(epTime(moved, 8)! % W).toBe(jst('2026-12-05T18:00') % W)
+    expect(slotFor(moved, settings, now)).toMatchObject({ day: 6, label: '18:00' })
+  })
+  it('fills gaps between records in order, never after the next record', () => {
+    const gap = show('2026-10-03T23:00', { 6: '2026-11-08T12:00', 7: '2026-11-15T12:00', 11: '2026-12-13T12:00' })
+    expect([8, 9, 10, 12].map(ep => epTime(gap, ep))).toEqual(['2026-11-22T12:00', '2026-11-29T12:00', '2026-12-06T12:00', '2026-12-20T12:00'].map(jst))
+    const doubled = show('2026-10-03T23:00', { 1: '2026-10-04T12:00', 2: '2026-10-11T12:00', 6: '2026-10-25T12:00' })
+    expect([3, 4, 5].map(ep => epTime(doubled, ep))).toEqual(['2026-10-18T12:00', '2026-10-25T12:00', '2026-10-25T12:00'].map(jst))
+    expect(occurrencesBetween(doubled, jst('2026-10-24T00:00'), jst('2026-10-26T00:00'))).toEqual([{ ep: 4, epEnd: 6, t: jst('2026-10-25T12:00') }])
+  })
+  it('leaves a manual anchor and a one-off release alone', () => {
+    const base = show('2026-10-03T23:00', { 1: '2026-10-04T12:00', 2: '2026-10-11T12:00' })
+    const anchored = { ...base, airFix: { ...base.airFix, anchorEp: 4, anchorAt: new Date(jst('2026-10-27T20:00')).toISOString() } }
+    expect(epTime(anchored, 3)).toBe(jst('2026-10-18T12:00'))
+    expect(epTime(anchored, 5)).toBe(jst('2026-11-03T20:00'))
+    expect(slotFor(anchored, settings, now)).toMatchObject({ day: 2, label: '20:00' })
+    expect(epTime({ ...base, periodDays: 0, epsTotal: 12 }, 3)).toBe(base.begin)
+  })
+  it('gives the same times in the list, the progress and the next episode for every combination', () => {
+    const day = (n: number) => new Date(at + n * DAY_MS).toISOString()
+    const records: Record<number, string>[] = [{ 1: day(1), 2: day(8) }, { 2: day(5), 3: day(12), 6: day(33) }, { 3: day(13), 4: day(20), 5: day(45) }, { 1: day(-24), 2: day(-17), 9: day(20) }, { 4: day(30) }]
+    for (const epDates of records) for (const extra of [{}, { advanceEps: 2 }, { anchorEp: 8, anchorAt: day(60) }]) for (const broadcastAt of [undefined, at + 2 * DAY_MS]) {
+      const s: Show = { ...weekly, broadcastAt, airFix: { epDates, ...extra } }
+      const times = Array.from({ length: 12 }, (_, i) => epTime(s, i + 1)!)
+      for (let d = -30; d < 130; d += 2) {
+        const t0 = at + d * DAY_MS + 3600_000
+        const aired = times.reduce((n, t, i) => (t <= t0 ? i + 1 : n), 0)
+        expect(airedCount(s, t0)).toBe(aired)
+        expect(nextEpisode(s, t0)?.t ?? null).toBe(aired < 12 ? times[aired] : null)
+        const listed = occurrencesBetween(s, t0, t0 + 9 * DAY_MS).flatMap(o => Array.from({ length: o.epEnd - o.ep + 1 }, (_, i) => [o.ep + i, o.t]))
+        expect(listed.sort((a, b) => a[0] - b[0])).toEqual(times.map((t, i) => [i + 1, t]).filter(([, t]) => t >= t0 && t <= t0 + 9 * DAY_MS))
       }
     }
   })

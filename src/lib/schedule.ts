@@ -4,7 +4,7 @@
  */
 
 import type { Show } from '../types'
-import { DAY_MS } from './time'
+import { DAY_MS, recordedPhase } from './time'
 
 /** 一次放出:ep..epEnd 集于 t 时刻(整批先行时 epEnd > ep) */
 export interface Occurrence {
@@ -37,8 +37,38 @@ function alignPhase(t: number, s: Show): number {
   if (a === undefined || !Number.isFinite(a)) return t
   const pm = periodMs(s)
   if (!(pm > 0) || !Number.isFinite(pm)) return t
-  const d = (((a - t) % pm) + pm) % pm // 0..pm
+  return toPhase(t, a, pm)
+}
+
+/** 把 t 平移到与 phase 同相位的最近时刻 */
+function toPhase(t: number, phase: number, pm: number): number {
+  const d = (((phase - t) % pm) + pm) % pm // 0..pm
   return d <= pm / 2 ? t + d : t + d - pm
+}
+
+/** 一段由实播节奏推算的集:第 first 集于 at 播出,此后每周期一集,不晚于 cap(下一条实播记录) */
+interface Run { first: number; last: number; at: number; cap: number }
+
+/**
+ * 实播记录之后的集。同一节奏至少出现两次才往后推(2026-12 回测:247 次里 245 次延续;
+ * 只出现一次的 55 次里只有 36 次),否则仍按 begin 线性推导。
+ * 换档锚点(broadcastAt)晚于记录时,记录已过时,不再沿用。
+ */
+function recordedRuns(s: Show): Run[] {
+  const pm = periodMs(s)
+  if (!(pm > 0) || !Number.isFinite(pm)) return []
+  const eps = epDateKeys(s).filter(ep => epDateOf(s, ep) !== null).sort((a, b) => a - b)
+  const runs: Run[] = []
+  eps.forEach((ep, i) => {
+    const next = eps[i + 1]
+    if (next === ep + 1) return
+    const at = epDateOf(s, ep)!
+    const phase = recordedPhase(eps.slice(0, i + 1).map(x => epDateOf(s, x)!), pm)
+    if (phase === undefined || (s.broadcastAt !== undefined && s.broadcastAt > at)) return
+    runs.push({ first: ep + 1, last: next === undefined ? Infinity : next - 1, at: toPhase(at + pm, phase, pm),
+      cap: next === undefined ? Infinity : Math.max(at, epDateOf(s, next)!) })
+  })
+  return runs
 }
 
 const parseAt = (iso: string | undefined): number | null => {
@@ -74,6 +104,8 @@ export function epTime(s: Show, ep: number): number | null {
       return pm > 0 ? finiteTime(at + (ep - f.anchorEp) * pm) : null
     }
   }
+  const run = recordedRuns(s).find(r => ep >= r.first && ep <= r.last)
+  if (run) return finiteTime(Math.min(run.cap, run.at + (ep - run.first) * pm))
   if (s.begin && !s.timePending) {
     if (pm === 0) return ep <= (totalEps(s) ?? 1) ? finiteTime(s.begin) : null
     if (pm > 0) return finiteTime(alignPhase(s.begin + (ep - 1) * pm, s))
@@ -123,11 +155,20 @@ export function airedCount(s: Show, now: number): number | undefined {
   const pm = periodMs(s)
   const advance = episodeNumber(f?.advanceEps) ? f.advanceEps : 0
   const anchor = episodeNumber(f?.anchorEp) && parseAt(f.anchorAt) !== null ? f.anchorEp : undefined
+  const runs = recordedRuns(s)
   if (advance) range(1, advance, advanceAt(s), 0)
   if (s.begin && !s.timePending && Number.isFinite(pm) && pm >= 0) {
     const last = Math.min(anchor ? anchor - 1 : Number.MAX_SAFE_INTEGER, pm === 0 ? total ?? 1 : Number.MAX_SAFE_INTEGER)
-    const first = advance + 1
-    range(first, last, finiteTime(alignPhase(s.begin + (first - 1) * pm, s)), pm)
+    // 实播节奏接管的集留出空档,其余仍按线性推导
+    let first = advance + 1
+    for (const run of [...runs, undefined]) {
+      range(first, Math.min(last, run ? run.first - 1 : Number.MAX_SAFE_INTEGER), finiteTime(alignPhase(s.begin + (first - 1) * pm, s)), pm)
+      if (run) first = Math.max(first, run.last + 1)
+    }
+  }
+  for (const run of runs) {
+    const first = Math.max(run.first, advance + 1)
+    range(first, Math.min(run.last, anchor ? anchor - 1 : Number.MAX_SAFE_INTEGER), run.at + (first - run.first) * pm, pm)
   }
   if (anchor) range(anchor, pm === 0 ? total ?? anchor : Number.MAX_SAFE_INTEGER, parseAt(f?.anchorAt), pm)
   for (const ep of keys) {
@@ -182,16 +223,29 @@ export function occurrencesBetween(s: Show, lo: number, hi: number): Occurrence[
     }
   }
 
-  // 线性段(避开先行/锚点覆盖的集数区间)
+  // 实播节奏段
+  const advance = episodeNumber(f?.advanceEps) ? f.advanceEps : 0
+  const anchored = episodeNumber(f?.anchorEp) && parseAt(f.anchorAt) !== null ? f.anchorEp : Infinity
+  const runs = recordedRuns(s)
+  for (const run of runs) {
+    const e0 = Math.max(run.first, advance + 1, run.first + Math.ceil((lo - run.at) / pm))
+    const e1 = Math.min(run.last, anchored - 1, total ?? Infinity, run.first + Math.floor((hi - run.at) / pm))
+    // 被下一条记录截住的集同刻放出
+    const capped = run.cap >= lo && run.cap <= hi ? Math.max(run.first, advance + 1, run.first + Math.ceil((run.cap - run.at) / pm)) : Infinity
+    eachEpisode(e0, Math.min(e1, capped - 1), ep => { const t = run.at + (ep - run.first) * pm; if (t < run.cap) raw.push({ ep, t }) })
+    if (capped <= run.last) eachEpisode(capped, Math.min(run.last, anchored - 1, total ?? Infinity), ep => raw.push({ ep, t: run.cap }))
+  }
+
+  // 线性段(避开先行/锚点/实播节奏覆盖的集数区间)
   if (s.begin && !s.timePending && Number.isFinite(pm) && pm >= 0) {
     const begin = s.begin
-    const linLo = (episodeNumber(f?.advanceEps) ? f.advanceEps : 0) + 1
-    const linHi = episodeNumber(f?.anchorEp) && parseAt(f.anchorAt) !== null ? f.anchorEp - 1 : Infinity
+    const linLo = advance + 1
+    const linHi = anchored - 1
     // 前后各放宽一集:相位对齐(±半周期)可能把边缘集移入窗口,靠下面的窗口过滤收口
     const e0 = pm === 0 ? linLo : Math.max(linLo, Math.ceil((lo - s.begin) / pm + 1) - 1)
     const e1 = Math.min(linHi, pm === 0 ? total ?? 1 : Math.floor((hi - s.begin) / pm) + 2, total ?? Infinity)
     eachEpisode(e0, e1, ep => {
-      if (covered.has(ep)) return
+      if (covered.has(ep) || runs.some(r => ep >= r.first && ep <= r.last)) return
       const t = alignPhase(begin + (ep - 1) * pm, s)
       if (s.end && t > s.end && !f) return
       if (!Number.isFinite(t) || t < lo || t > hi) return // 相位平移可能移出窗口

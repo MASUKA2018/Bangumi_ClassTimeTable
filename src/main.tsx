@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import ErrorBoundary from './components/ErrorPage'
 import ReminderPopup from './components/ReminderPopup'
 import './styles.css'
 import './desktop-features.css'
@@ -15,7 +16,7 @@ const reminderKind: ReminderKind | null = reminderParam === 'watching' || remind
 if (reminderKind) document.documentElement.dataset.reminder = 'true'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>{reminderKind ? <ReminderPopup kind={reminderKind} /> : <App />}</React.StrictMode>,
+  <React.StrictMode>{reminderKind ? <ReminderPopup kind={reminderKind} /> : <ErrorBoundary><App /></ErrorBoundary>}</React.StrictMode>,
 )
 
 // PWA:生产环境注册 Service Worker(静态资源离线缓存;dev 下跳过以免干扰 HMR)
