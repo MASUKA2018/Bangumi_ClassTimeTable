@@ -79,6 +79,7 @@ import MonthView, { type MonthCursor } from './components/MonthView'
 import DetailModal from './components/DetailModal'
 import SidePanel from './components/SidePanel'
 import SettingsPanel from './components/SettingsPanel'
+import { closeInfoTip } from './components/InfoTip'
 
 /** 视口宽度足够时,详情走右侧常驻面板而非弹窗 */
 function useWideLayout(): boolean {
@@ -1238,7 +1239,8 @@ export default function App() {
 
   useEffect(()=>{
     const back=(event:Event)=>{
-      if(mobileMenuOpen){event.preventDefault();setMobileMenuOpen(false);mobileMenuTriggerRef.current?.focus()}
+      if(closeInfoTip())event.preventDefault()
+      else if(mobileMenuOpen){event.preventDefault();setMobileMenuOpen(false);mobileMenuTriggerRef.current?.focus()}
       else if(showSettings){event.preventDefault();setShowSettings(false)}
       else if(showReview){event.preventDefault();setShowReview(false)}
       else if(showPending){event.preventDefault();setShowPending(false)}

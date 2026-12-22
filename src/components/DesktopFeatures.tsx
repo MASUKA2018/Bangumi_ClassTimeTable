@@ -1,11 +1,12 @@
 import { exportTextFile } from '../lib/exportFile'
 import { isAndroidApp } from '../lib/androidReminders'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Settings } from '../types'
 import { backupDiff, backupDocument, listBackups, mergeBackup, parseBackup, readBackup, type BackupFile } from '../lib/backups'
 import { loadPersisted, type Persisted } from '../lib/store'
 import { RELEASES_URL, supportsAppUpdates, type AppUpdates } from '../lib/updates'
 import { t } from '../lib/i18n'
+import InfoTip from './InfoTip'
 import { confirmAction } from '../lib/confirm'
 declare const __APP_VERSION__: string
 
@@ -15,6 +16,7 @@ interface Props {
   onRestore: (data: Persisted) => Promise<void>; backupError: string; syncPaused: boolean
 }
 export default function DesktopFeatures({ settings, onChange, updates, onRefreshData, dataBusy, dataMessage, dataSource, onRestore, backupError, syncPaused }: Props) {
+  const id = useId()
   const fileRef = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<BackupFile[]>([])
   const [incoming, setIncoming] = useState<Persisted | null>(null)
@@ -45,13 +47,11 @@ export default function DesktopFeatures({ settings, onChange, updates, onRefresh
       <label className="feature-field"><span>{t('字体大小')}</span><select aria-label={t('字体大小')} value={settings.fontScale} onChange={e => onChange({ fontScale: Number(e.target.value) })}>{[100,115,130].map(x => <option key={x} value={x}>{x}%</option>)}</select></label>
       <label className="feature-field"><span>{t('封面大小')}</span><select aria-label={t('封面大小')} value={settings.coverSize} onChange={e => onChange({ coverSize: e.target.value as Settings['coverSize'] })}>{(['small','medium','large'] as const).map((x,i) => <option key={x} value={x}>{t(['小','中','大'][i])}</option>)}</select></label>
     </section>
-    <section className="feature-section"><h3>{t('提醒进阶设置')}</h3>
-      <label className="feature-field"><span>{t('未在看提醒范围')}</span><select aria-label={t('未在看提醒范围')} value={settings.otherReminderScope} onChange={e => onChange({ otherReminderScope: e.target.value as Settings['otherReminderScope'] })}><option value="all">{t('全部未追 / 想看')}</option><option value="wish">{t('仅想看')}</option></select></label>
-      <p className="feature-hint">{t('搁置、看过和抛弃的番剧不会提醒。')}</p>
+    <section className="feature-section"><div className="feature-title"><h3>{t('提醒进阶设置')}</h3><InfoTip name={t('提醒进阶设置')}><p>{t(isAndroidApp() ? '开启系统后台提醒后，已安排的通知可在应用进入后台后显示。' : '鼠标悬停时暂停关闭。程序需保持运行；错过超过 5 分钟的逐集提醒不会集中补发。')}</p></InfoTip></div>
+      <div className="feature-field"><span><label htmlFor={`${id}-scope`}>{t('未在看提醒范围')}</label><InfoTip name={t('未在看提醒范围')}><p>{t('搁置、看过和抛弃的番剧不会提醒。')}</p></InfoTip></span><select id={`${id}-scope`} aria-label={t('未在看提醒范围')} value={settings.otherReminderScope} onChange={e => onChange({ otherReminderScope: e.target.value as Settings['otherReminderScope'] })}><option value="all">{t('全部未追 / 想看')}</option><option value="wish">{t('仅想看')}</option></select></div>
       <label className="feature-field"><span>{t('按放送时间提醒在看番剧')}</span><input type="checkbox" checked={settings.episodeReminderEnabled} onChange={e => onChange({ episodeReminderEnabled: e.target.checked })} /></label>
       <div className="feature-field"><span>{t('提醒时机')}</span><select aria-label={t('提醒时机')} value={settings.episodeReminderMode} onChange={e => onChange({ episodeReminderMode: e.target.value as Settings['episodeReminderMode'] })}><option value="before">{t('放送前')}</option><option value="after">{t('放送后')}</option></select><select aria-label={t('提前或延后分钟')} value={settings.episodeReminderOffset} onChange={e => onChange({ episodeReminderOffset: Number(e.target.value) })}>{[0,5,10,15,30].map(x => <option key={x} value={x}>{t('{n} 分钟', { n: x })}</option>)}</select></div>
       <label className="feature-field"><span>{t('提醒自动关闭')}</span><select aria-label={t('提醒自动关闭')} value={settings.reminderDismissSeconds} onChange={e => onChange({ reminderDismissSeconds: Number(e.target.value) })}>{[15,30,60,0].map(x => <option key={x} value={x}>{x ? t('{n} 秒', { n: x }) : t('不自动关闭')}</option>)}</select></label>
-      <p className="feature-hint">{t(isAndroidApp() ? '开启系统后台提醒后，已安排的通知可在应用进入后台后显示。' : '鼠标悬停时暂停关闭。程序需保持运行；错过超过 5 分钟的逐集提醒不会集中补发。')}</p>
     </section>
     <section id="app-update-center" className="feature-section"><h3>{t('更新中心')}</h3>
       <div className="feature-field"><span>{t('程序版本')} {__APP_VERSION__}</span><button className="iconbtn" disabled={!supportsAppUpdates() || ['checking','installing'].includes(updates.status)} onClick={updates.check}>{t(updates.status === 'checking' ? '正在检查…' : '检查新版本')}</button><a href={RELEASES_URL} target="_blank" rel="noreferrer">{t('下载页面')}</a></div>
@@ -63,13 +63,11 @@ export default function DesktopFeatures({ settings, onChange, updates, onRefresh
       {updates.error && <p className="err" role="alert">{t('检查或安装更新失败：{error}', { error: updates.error })}</p>}
       <p role="status" className="feature-hint">{t(({ backup: '正在保存更新前备份', checking: '正在重新核对版本', downloading: '正在下载更新', verifying: '正在校验签名', installing: '正在安装更新', restarting: '正在重启应用', cancelled: '已取消更新', cancelling: '正在取消下载', permission: '请允许本应用安装更新，返回后再次点击下载并安装更新。', 'installer-opened': '已打开系统安装界面，请确认安装；若取消可再次点击重试。' } as Record<string,string>)[updates.stage] ?? '')}</p>
       {updates.status === 'error' && <p><button className="iconbtn" onClick={updates.install}>{t('重试安装')}</button> <a href={RELEASES_URL} target="_blank" rel="noreferrer">{t('手动下载安装包')}</a></p>}
-      <div className="feature-field"><span>{t('放送数据')} · {t(dataSource || '正在读取…')}</span><button className="iconbtn" disabled={dataBusy} onClick={() => void onRefreshData()}>{t(dataBusy ? '正在刷新…' : '立即更新放送数据')}</button></div>
+      <div className="feature-field"><span>{t('放送数据')} · {t(dataSource || '正在读取…')}<InfoTip name={t('放送数据')}><p>{t('放送数据与程序版本独立更新；更新数据不需要重新安装。')}</p></InfoTip></span><button className="iconbtn" disabled={dataBusy} onClick={() => void onRefreshData()}>{t(dataBusy ? '正在刷新…' : '立即更新放送数据')}</button></div>
       {dataMessage && <p className="feature-hint" role="status">{dataMessage}</p>}
-      <p className="feature-hint">{t('放送数据与程序版本独立更新；更新数据不需要重新安装。')}</p>
     </section>
     <section className="feature-section"><h3>{t('备份与恢复')}</h3>
-      <label className="feature-field"><span>{t('每日自动备份（保留最近 7 天）')}</span><input type="checkbox" checked={settings.backupEnabled} onChange={e => onChange({ backupEnabled: e.target.checked })} /></label>
-      <p className="feature-hint">{t('桌面备份保存在应用数据目录，另保留 3 份恢复／升级前快照。备份不包含登录令牌。')}</p>
+      <div className="feature-field"><span><label htmlFor={`${id}-backup`}>{t('每日自动备份（保留最近 7 天）')}</label><InfoTip name={t('每日自动备份（保留最近 7 天）')}><p>{t('桌面备份保存在应用数据目录，另保留 3 份恢复／升级前快照。备份不包含登录令牌。')}</p></InfoTip></span><input id={`${id}-backup`} type="checkbox" checked={settings.backupEnabled} onChange={e => onChange({ backupEnabled: e.target.checked })} /></div>
       <div className="feature-field"><button className="iconbtn" onClick={exportFile}>{t('⤓ 导出追番数据')}</button><button className="iconbtn" onClick={() => fileRef.current?.click()}>{t('⤒ 导入')}</button><button className="iconbtn" onClick={refreshFiles}>{t('刷新备份列表')}</button></div>
       <input hidden ref={fileRef} type="file" accept=".json,application/json" onChange={e => { const file = e.target.files?.[0]; if (file) void preview(async () => parseBackup(await file.text())); e.target.value = '' }} />
       <div className="backup-list">{files.map(file => <div key={file.name}><span>{new Date(file.at).toLocaleString()} · {t(file.reason === 'daily' ? '每日备份' : '安全快照')}</span><button className="iconbtn" onClick={() => void preview(() => readBackup(file.name))}>{t('预览恢复')}</button></div>)}</div>

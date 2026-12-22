@@ -800,7 +800,7 @@ a.iconbtn:hover { color: var(--pink-strong); text-decoration: none; }
 /* ── 设置面板 ─────────────────────────────────── */
 
 .set-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
-.set-row .lbl { width: 72px; color: var(--text-soft); flex-shrink: 0; }
+.set-row .lbl { width: 110px; color: var(--text-soft); flex-shrink: 0; }
 .theme-setting { align-items: flex-start; }
 .theme-setting .lbl { padding-top: 9px; }
 .theme-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
@@ -815,7 +815,7 @@ a.iconbtn:hover { color: var(--pink-strong); text-decoration: none; }
 .theme-swatches i { width: 8px; height: 15px; border-radius: 3px; background: var(--preview-accent); }
 .theme-swatches i:nth-child(2) { background: var(--preview-fg); opacity: 0.7; }
 .theme-swatches i:nth-child(3) { background: var(--preview-fg); opacity: 0.25; }
-.theme-label { flex: 1; min-width: 0; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.theme-label { flex: 1; min-width: 0; font-size: 11px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
 .theme-check { color: var(--preview-accent); flex-shrink: 0; }
 .autostart-setting .seg button:disabled { cursor: wait; opacity: 0.55; }
 .friend-add { display: flex; gap: 6px; }
@@ -873,8 +873,7 @@ a.iconbtn:hover { color: var(--pink-strong); text-decoration: none; }
 }
 .reminder-time:disabled { opacity: 0.5; }
 .reminder-setting + .reminder-setting { border-top: 1px solid var(--border-soft); padding-top: 2px; }
-.reminder-note { color: var(--text-soft); }
-.set-sub { color: var(--text-subtle); font-size: 11px; line-height: 1.7; margin: 2px 0 8px 82px; }
+.set-sub { color: var(--text-subtle); font-size: 11px; line-height: 1.7; margin: 2px 0 8px 120px; }
 .set-sub.err { color: var(--red); }
 .data-updated { color: var(--text-subtle); font-size: 11px; }
 .bgm-acc { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1000,6 +999,8 @@ html[data-reminder='true'] #root {
   .modal { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 18px 14px; }
   .overlay { padding: 8px; }
   .set-sub { margin-left: 0; }
+  .set-row .lbl { width: 98px; }
+  .theme-preview { gap: 6px; padding: 7px; }
   .mg-cell { min-height: 64px; }
   .mg-entry .nm { max-width: 100%; }
 }

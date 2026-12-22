@@ -7,6 +7,7 @@ import type { ReminderKind, ReminderStatus } from '../lib/notifications'
 import { getAutostartEnabled, setAutostartEnabled, supportsAutostart } from '../lib/autostart'
 import { THEMES } from '../lib/themes'
 import { isAndroidApp } from '../lib/androidReminders'
+import InfoTip from './InfoTip'
 
 interface Props {
   settings: Settings
@@ -121,7 +122,23 @@ export default function SettingsPanel({
         </h2>
 
         <div className="set-row">
-          <span className="lbl">Bangumi</span>
+          <span className="lbl">
+            Bangumi
+            <InfoTip name="Bangumi">
+              {!account && oauth && <p>{t('「用 Bangumi 登录」跳转 bgm.tv 授权(需在 bgm.tv 域名下登录过),令牌 7 天有效、自动续期。 ')}</p>}
+              {!account ? (
+                <p>
+                  {t('也可在')}{' '}
+                  <a href="https://next.bgm.tv/demo/access-token" target="_blank" rel="noreferrer">
+                    next.bgm.tv/demo/access-token
+                  </a>{' '}
+                  {t(
+                    '生成个人令牌(建议选一年有效期)粘贴连接。令牌只保存在本机浏览器,不进备份文件,可随时吊销。 连接后:应用内的追番改动写回 bgm.tv;本机修改停止 5 分钟后同步，云端按所选每日时间检查，也可手动同步。 首次连接会双向合并(状态本机优先、进度取较大值)。bgm 的「搁置」保留进度并暂停提醒; 本地取消追番不会删除 bgm 收藏。',
+                  )}
+                </p>
+              ) : <p>{t('支持“搁置”状态，保留进度并暂停提醒。')}</p>}
+            </InfoTip>
+          </span>
           {account && !account.invalid ? (
             <span className="bgm-acc">
               {account.avatar && <img src={account.avatar} alt="" />}
@@ -167,22 +184,8 @@ export default function SettingsPanel({
           <div className={`set-sub${sync.error || sync.msg.includes('失败') ? ' err' : ''}`}>{sync.msg}</div>
         )}
         {!account && sync.msg.includes('登录失败') && <div className="set-sub err">{sync.msg}</div>}
-        {!account && (
-          <div className="set-sub">
-            {oauth && <>{t('「用 Bangumi 登录」跳转 bgm.tv 授权(需在 bgm.tv 域名下登录过),令牌 7 天有效、自动续期。 ')}</>}
-            {t('也可在')}{' '}
-            <a href="https://next.bgm.tv/demo/access-token" target="_blank" rel="noreferrer">
-              next.bgm.tv/demo/access-token
-            </a>{' '}
-            {t(
-              '生成个人令牌(建议选一年有效期)粘贴连接。令牌只保存在本机浏览器,不进备份文件,可随时吊销。 连接后:应用内的追番改动写回 bgm.tv;本机修改停止 5 分钟后同步，云端按所选每日时间检查，也可手动同步。 首次连接会双向合并(状态本机优先、进度取较大值)。bgm 的「搁置」保留进度并暂停提醒; 本地取消追番不会删除 bgm 收藏。',
-            )}
-          </div>
-        )}
-        <div className="set-sub">{t('支持“搁置”状态，保留进度并暂停提醒。')}</div>
-        <div className="set-sub">{t('修改停止 5 分钟后同步；切回窗口不会反复拉取。每日时间按设备本地时区计算，应用关闭时不会唤醒，错过后下次打开补一次。失败可手动重试。')}</div>
 
-        <label className="set-row"><span className="lbl">{t('每日同步时间')}</span><select aria-label={t('每日同步时间')} value={settings.bgmSyncHour} onChange={e => onChange({ bgmSyncHour: Number(e.target.value) })}><option value={-1}>{t('仅修改后／手动同步')}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}</select></label>
+        <div className="set-row"><span className="lbl">{t('每日同步时间')}<InfoTip name={t('每日同步时间')}><p>{t('修改停止 5 分钟后同步；切回窗口不会反复拉取。每日时间按设备本地时区计算，应用关闭时不会唤醒，错过后下次打开补一次。失败可手动重试。')}</p></InfoTip></span><select aria-label={t('每日同步时间')} value={settings.bgmSyncHour} onChange={e => onChange({ bgmSyncHour: Number(e.target.value) })}><option value={-1}>{t('仅修改后／手动同步')}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}</select></div>
         <div className="set-row theme-setting">
           <span className="lbl">{t('主题')}</span>
           <span className="theme-grid">
@@ -206,7 +209,10 @@ export default function SettingsPanel({
         {autostartSupported && (
           <div className="autostart-setting">
             <div className="set-row">
-              <span className="lbl">{t('开机启动')}</span>
+              <span className="lbl">
+                {t('开机启动')}
+                <InfoTip name={t('开机启动')}><p>{t('登录系统后静默启动并驻留托盘，按设置继续发送提醒。')}</p></InfoTip>
+              </span>
               <span className="seg small">
                 <button
                   className={autostartEnabled === true ? 'on' : ''}
@@ -225,7 +231,6 @@ export default function SettingsPanel({
               </span>
               {autostartEnabled === null && !autostartError && <span className="data-updated">{t('正在读取…')}</span>}
             </div>
-            <div className="set-sub">{t('登录系统后静默启动并驻留托盘，按设置继续发送提醒。')}</div>
             {autostartError && (
               <div className="set-sub err" role="status" aria-live="polite">
                 {t('无法读取或修改开机启动设置，请稍后重试。')}
@@ -300,7 +305,13 @@ export default function SettingsPanel({
           return (
             <div className="reminder-setting" key={reminder.kind}>
               <div className="set-row">
-                <span className="lbl">{t(reminder.label)}</span>
+                <span className="lbl">
+                  {t(reminder.label)}
+                  <InfoTip name={t(reminder.label)}>
+                    <p>{t(reminder.hint)}</p>
+                    <p>{t(isAndroidApp() ? '开启系统后台提醒后，已安排的通知可在应用进入后台后显示。' : '两类提醒可使用不同时间；客户端需要保持运行。')}</p>
+                  </InfoTip>
+                </span>
                 <span className="seg small">
                   <button className={reminder.enabled ? 'on' : ''} onClick={() => onReminderEnabled(reminder.kind, true)}>
                     {t('开启提醒')}
@@ -328,7 +339,6 @@ export default function SettingsPanel({
                   {t('预览提醒')}
                 </button>
               </div>
-              <div className="set-sub">{t(reminder.hint)}</div>
               {status !== 'idle' && (
                 <div className={`set-sub${['denied', 'unsupported', 'failed'].includes(status) ? ' err' : ''}`}>
                   {t(
@@ -347,10 +357,12 @@ export default function SettingsPanel({
             </div>
           )
         })}
-        <div className="set-sub reminder-note">{t(isAndroidApp() ? '开启系统后台提醒后，已安排的通知可在应用进入后台后显示。' : '两类提醒可使用不同时间；客户端需要保持运行。')}</div>
 
         <div className="set-row">
-          <span className="lbl">{t('好友')}</span>
+          <span className="lbl">
+            {t('好友')}
+            <InfoTip name={t('好友')}><p>{t('好友进度读取的是对方在 bgm.tv 上公开的收藏,仅"在看"状态,缓存 1 小时。')}</p></InfoTip>
+          </span>
           <span className="friend-add">
             <input
               value={name}
@@ -383,7 +395,19 @@ export default function SettingsPanel({
         {features}
 
         <div className="set-row">
-          <span className="lbl">{t('数据')}</span>
+          <span className="lbl">
+            {t('数据')}
+            <InfoTip name={t('数据')}>
+              <p>
+                {t('数据来源:Bangumi 官方 API(每 6 小时缓存)· bangumi-data 数据集(jsDelivr CDN,每日缓存)· 每集精确时刻来自')}{' '}
+                <a href="https://bgm.wiki" target="_blank" rel="noreferrer">
+                  番組維基 bgm.wiki
+                </a>
+                {t('(经其开发者 API 每日同步,致谢其编辑者社区)· 可选的 yuc.wiki 增强数据由 AI 辅助的 refresh-data skill 人工触发生成,不做自动抓取。')}
+              </p>
+              <p>{t('追番状态与进度保存在本机浏览器(localStorage);连接 Bangumi 账号(上方一键登录或个人令牌)后与 bgm.tv 收藏双向同步。')}</p>
+            </InfoTip>
+          </span>
           <button
             className="iconbtn"
             onClick={() => {
@@ -398,18 +422,6 @@ export default function SettingsPanel({
               {t('逐集时间更新:{time}', { time: new Date(scheduleDataAt).toLocaleString() })}
             </span>
           )}
-        </div>
-
-        <div className="set-note">
-          {t('数据来源:Bangumi 官方 API(每 6 小时缓存)· bangumi-data 数据集(jsDelivr CDN,每日缓存)· 每集精确时刻来自')}{' '}
-          <a href="https://bgm.wiki" target="_blank" rel="noreferrer">
-            番組維基 bgm.wiki
-          </a>
-          {t('(经其开发者 API 每日同步,致谢其编辑者社区)· 可选的 yuc.wiki 增强数据由 AI 辅助的 refresh-data skill 人工触发生成,不做自动抓取。')}
-          <br />
-          {t('追番状态与进度保存在本机浏览器(localStorage);连接 Bangumi 账号(上方一键登录或个人令牌)后与 bgm.tv 收藏双向同步。')}
-          <br />
-          {t('好友进度读取的是对方在 bgm.tv 上公开的收藏,仅"在看"状态,缓存 1 小时。')}
         </div>
       </div>
     </div>

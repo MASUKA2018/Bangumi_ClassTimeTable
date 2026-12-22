@@ -105,34 +105,14 @@ class ReminderWidget : AppWidgetProvider() {
                 val show = store.snapshot?.shows()?.firstOrNull { it.id == intent.getIntExtra(SHOW, 0) } ?: return
                 store.tick(show, intent.getIntExtra(TO, 0))
                 drawAll(context)
-                // Once more when a finished row has had its moment.
-                drawAgain(context, WidgetPlanner.LINGER + 200)
             }
             PAGE -> {
                 WidgetStore(context).turn(intent.getIntExtra(WIDGET, 0), intent.getIntExtra(TO, 0))
-                drawOnTime(context)
+                drawAll(context)
             }
-            DRAW, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> drawOnTime(context)
+            DRAW, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> drawAll(context)
             else -> super.onReceive(context, intent)
         }
-    }
-
-    /** Alarms less than five seconds ahead come late, and the countdown would run below zero: waits here for the last seconds. */
-    private fun drawOnTime(context: Context) {
-        val next = drawAll(context) ?: return
-        val now = System.currentTimeMillis()
-        if (next - now > 7_000) return
-        // The alarm is only a spare now. At the same moment it would draw twice, and then HyperOS stops the countdown.
-        drawAt(context, now, next + 3_000)
-        drawAgain(context, maxOf(next - now, 0) + 20)
-    }
-
-    private fun drawAgain(context: Context, wait: Long) {
-        val waiting = goAsync()
-        Handler(Looper.getMainLooper()).postDelayed({
-            drawAll(context)
-            waiting.finish()
-        }, wait)
     }
 
     companion object {
@@ -143,21 +123,50 @@ class ReminderWidget : AppWidgetProvider() {
         private const val TO = "to"
         private const val WIDGET = "widget"
 
+        /** Two updates about 10 ms apart make HyperOS stop the countdown for good. */
+        private const val GAP = 150L
+
+        private val main = Handler(Looper.getMainLooper())
+        /** Marks the one drawing that waits in [main]. */
+        private val waiting = Any()
+        private var drawnAt = -GAP
+
         /** Extra of the intent which opens the app at a show. */
         const val OPEN_SHOW = "btt.widget.show"
 
         private fun ids(context: Context): IntArray =
             AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, ReminderWidget::class.java)) ?: IntArray(0)
 
-        /** Returns when the widgets have to be drawn again. */
-        fun drawAll(context: Context): Long? {
+        /** Shows what is saved now, and plans the next drawing. */
+        fun drawAll(context: Context) {
+            if (Looper.myLooper() != main.looper) {
+                main.post { drawAll(context) }
+                return
+            }
+            main.removeCallbacksAndMessages(waiting)
+            val early = drawnAt + GAP - SystemClock.uptimeMillis()
+            if (early > 0) return drawIn(context, early)
             val ids = ids(context)
-            if (ids.isEmpty()) return null
+            if (ids.isEmpty()) return
             val manager = AppWidgetManager.getInstance(context)
             val now = System.currentTimeMillis()
             val face = WidgetFace(context, WidgetStore(context), now)
             for (id in ids) manager.updateAppWidget(id, face.draw(id, manager.getAppWidgetOptions(id)))
-            return face.redrawAt?.also { drawAt(context, now, it) }
+            drawnAt = SystemClock.uptimeMillis()
+            val next = face.redrawAt ?: return
+            // Alarms less than five seconds ahead come late, and the countdown would run below zero.
+            if (next - now > 7_000) drawAt(context, now, next) else drawIn(context, next - now + 20)
+        }
+
+        /**
+         * Never holds the broadcast (goAsync) for this: Android hands an app one
+         * broadcast at a time, so every tap made meanwhile would have to wait.
+         * The alarm is a spare for when the process has been frozen or is gone.
+         */
+        private fun drawIn(context: Context, wait: Long) {
+            main.postAtTime({ drawAll(context) }, waiting, SystemClock.uptimeMillis() + wait)
+            val now = System.currentTimeMillis()
+            drawAt(context, now, now + wait + 3_000)
         }
 
         /** Does not wake a sleeping phone: the alarm is delivered once the screen is used again. */

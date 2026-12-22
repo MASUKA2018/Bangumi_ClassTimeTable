@@ -27,6 +27,7 @@ internal data class ReadyRow(
 
 internal data class ComingRow(val show: WidgetShow, val airing: Airing)
 
+/** [redrawAt] is always later than the moment of the plan. */
 internal class WidgetPlan(val ready: List<ReadyRow>, val coming: List<ComingRow>, val redrawAt: Long) {
     val unwatched get() = ready.sumOf { it.left }
 }
@@ -76,7 +77,8 @@ internal object WidgetPlanner {
         ready.sortWith(compareBy<ReadyRow> { it.sank }.thenByDescending { it.airedAt }.thenBy { it.show.id })
         coming.sortWith(compareBy<ComingRow> { day(it.airing.at, zone, cutoff) }.thenBy { it.airing.dayOnly }.thenBy { it.airing.at }.thenBy { it.show.id })
         val next = coming.filter { !it.airing.dayOnly }.minOfOrNull { it.airing.at }
-        return WidgetPlan(ready, coming, minOf(dayEnd(now, zone, cutoff), next ?: Long.MAX_VALUE))
+        val sinks = ready.filter { it.done && !it.sank }.minOfOrNull { ticks.getValue(it.show.id).at + LINGER }
+        return WidgetPlan(ready, coming, listOfNotNull(dayEnd(now, zone, cutoff), next, sinks).min())
     }
 
     /**

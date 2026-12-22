@@ -1,4 +1,5 @@
 export const NEXT_STRINGS: Record<string,[string,string,string]> = {
+  '{name}的说明':['{name}的說明','{name}の説明','About {name}'],
   '更多功能':['更多功能','その他の機能','More actions'],
   '搜索与时区':['搜尋與時區','検索とタイムゾーン','Search & time zone'],
   '当天更新的“在看”番剧使用系统通知提醒。':['當天更新的「在看」番劇使用系統通知提醒。','当日更新される視聴中の作品をシステム通知でお知らせします。','System notifications remind you about today’s updates to shows you are watching.'],

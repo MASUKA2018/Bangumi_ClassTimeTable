@@ -67,6 +67,23 @@ class WidgetPlanTest {
         assertEquals(listOf(2), plan(noon + 24 * hour, a, b, ticks = listOf(tick)).ready.map { it.show.id })
     }
 
+    @Test fun onlyAFinishedRowAsksToBeDrawnAgainSoon() {
+        val a = show(1, 7, 8, noon - hour)
+        val b = show(2, 1, 3, noon - 2 * hour)
+        val dayEnd = WidgetPlanner.dayEnd(noon, tokyo, 4)
+        val finished = listOf(WidgetTick(1, 7, 8, noon))
+        assertEquals(noon + WidgetPlanner.LINGER, plan(noon, a, b, ticks = finished).redrawAt)
+        // The last moment before it sinks still asks for a later one, or the widget would draw without end.
+        val last = noon + WidgetPlanner.LINGER - 1
+        assertTrue(plan(last, a, b, ticks = finished).redrawAt > last)
+        assertEquals(dayEnd, plan(noon + WidgetPlanner.LINGER, a, b, ticks = finished).redrawAt)
+        assertEquals(dayEnd, plan(noon, a, b, ticks = listOf(WidgetTick(2, 1, 2, noon))).redrawAt)
+        // Two finished one after the other: the first one sinks first.
+        val both = finished + WidgetTick(2, 1, 3, noon + 1_000)
+        assertEquals(noon + WidgetPlanner.LINGER, plan(noon + 1_000, a, b, ticks = both).redrawAt)
+        assertEquals(noon + 1_000 + WidgetPlanner.LINGER, plan(noon + WidgetPlanner.LINGER, a, b, ticks = both).redrawAt)
+    }
+
     @Test fun aSecondTapTakesTheFirstBackAndRepeatsChangeNothing() {
         val show = show(1, 5, 8)
         val first = WidgetPlanner.tick(show, null, 6, noon)

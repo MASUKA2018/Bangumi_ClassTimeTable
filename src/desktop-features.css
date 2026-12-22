@@ -20,6 +20,31 @@ body { font-size: calc(12px * var(--font-scale) * var(--density-scale)); }
 .desktop-features { margin-top: 20px; }
 .feature-section { border-top: 1px solid var(--border); padding: 14px 0; }
 .feature-section h3 { font-size: 1.05em; font-weight: normal; margin: 0 0 12px; color: var(--pink-strong); }
+.feature-title { display: flex; align-items: center; gap: 2px; margin: 0 0 12px; }
+.feature-title h3 { margin: 0; }
+/* 功能名后的小叹号；看得见的圆圈小，能点到的范围大。 */
+.modal .info-tip {
+  position: relative; display: inline-grid; place-items: center; flex: none; vertical-align: middle;
+  width: 16px; height: 16px; min-height: 0; margin: 0 0 0 6px; padding: 0;
+  border: 1px solid currentColor; border-radius: 50%; background: none; color: var(--text-soft);
+  font: 600 11px/1 system-ui, sans-serif; cursor: pointer;
+}
+.modal .info-tip::after { content: ''; position: absolute; inset: -12px -10px; }
+.modal .info-tip:hover, .modal .info-tip[aria-expanded='true'] { color: var(--pink-strong); }
+.info-pop {
+  position: fixed; inset: auto; margin: 0; padding: 0; width: max-content; max-width: min(320px, calc(100vw - 24px)); max-height: min(60dvh, 420px); overflow: auto;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text);
+  font-size: calc(12px * var(--font-scale) * var(--density-scale)); font-weight: normal; line-height: 1.7; text-align: left; overflow-wrap: anywhere;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, .3); animation: pop-in var(--dur-pop) var(--ease-spring) both;
+}
+.info-pop::backdrop { background: transparent; }
+.info-pop-body { padding: 8px 14px 12px; }
+.info-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.info-pop-head b { font-weight: normal; color: var(--pink-strong); }
+.modal .info-pop-head button { width: 32px; height: 32px; min-height: 0; margin-right: -8px; padding: 0; border: 0; background: none; color: var(--text-soft); font-size: 18px; line-height: 1; }
+.modal .info-pop-head button:hover { color: var(--pink-strong); }
+.info-pop p { margin: 4px 0 0; }
+.info-pop p + p { margin-top: 8px; }
 .feature-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 9px 0; min-width: 0; }
 .feature-field > span:first-child { flex: 1; min-width: 140px; }
 .feature-field select { max-width: 100%; min-height: 28px; border: 1px solid var(--border); background: var(--chip-bg); color: var(--text); border-radius: 6px; padding: 3px 6px; }
